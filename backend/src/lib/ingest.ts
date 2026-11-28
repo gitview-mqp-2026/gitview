@@ -1,24 +1,46 @@
-import { execFileSync } from 'child_process';
 import { Temporal } from 'temporal-polyfill';
 import { db } from '../prisma/db.js';
+import { getGithubUser } from './githubApp.js';
+import { readGitLog, type ParsedCommit } from './gitLog.js';
 
-interface ParsedFileChange {
-  filePath: string;
-  additions: number;
-  deletions: number;
+function usernameFromEmail(email: string): string | null {
+  const match = email.trim().match(
+    /^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/i
+  );
+
+  return match ? match[1].toLowerCase() : null;
 }
 
-interface ParsedCommit {
-  commitHash: string;
-  parentHashes: string[];
-  author: string;
-  authorEmail: string;
-  committer: string;
-  committedAtMs: number;
-  refs: string;
-  subject: string;
-  body: string;
-  fileChanges: ParsedFileChange[];
+function usernameFromAuthor(name: string): string | null {
+  const username = name.trim();
+
+  // Only try names that could be GitHub usernames.
+  if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(username)) {
+    return null;
+  }
+
+  return username.toLowerCase();
+}
+
+function isBotAuthor(name: string, email: string): boolean {
+  const username = usernameFromEmail(email);
+
+  return (
+    /\[bot\]/i.test(name) ||
+    /\[bot\]/i.test(email) ||
+    (username !== null && /\[bot\]$/i.test(username)) ||
+    /^(github-actions|github-classroom|dependabot)(?:\[bot\])?$/i.test(
+      username ?? ''
+    )
+  );
+}
+
+function normalizeIdentity(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 export interface IngestResult {
@@ -28,61 +50,8 @@ export interface IngestResult {
   alreadyPresent: number;
 }
 
-const COMMIT_MARK = '--GITVIEW-COMMIT--';
-const BODY_START = '--GITVIEW-BODY--';
-const BODY_END = '--GITVIEW-BODY-END--';
-
 export function parseGitLog(cwd: string, maxCommits?: number): ParsedCommit[] {
-  // Fixed-position header lines, then a marker-delimited body (it can span lines), then --numstat rows.
-  const raw = execFileSync(
-    'git',
-    [
-      'log',
-      ...(maxCommits ? [`--max-count=${maxCommits}`] : []),
-      `--pretty=format:${COMMIT_MARK}%n%H%n%P%n%an%n%ae%n%at%n%cn%n%D%n%s%n${BODY_START}%n%b%n${BODY_END}`,
-      '--numstat',
-    ],
-    { cwd, encoding: 'utf-8', maxBuffer: 200 * 1024 * 1024 }
-  );
-
-  return raw
-    .split(`${COMMIT_MARK}\n`)
-    .filter(Boolean)
-    .flatMap((block): ParsedCommit[] => {
-      const lines = block.split('\n');
-      const commitHash = lines[0]?.trim() ?? '';
-      if (commitHash.length !== 40 || lines[8]?.trim() !== BODY_START) return [];
-
-      const bodyEnd = lines.indexOf(BODY_END, 9);
-      if (bodyEnd === -1) return [];
-
-      const fileChanges: ParsedFileChange[] = [];
-      for (let i = bodyEnd + 1; i < lines.length; i++) {
-        const match = lines[i].trim().match(/^(\d+|-)\t(\d+|-)\t(.+)$/);
-        if (match) {
-          fileChanges.push({
-            filePath: match[3],
-            additions: match[1] === '-' ? 0 : parseInt(match[1], 10),
-            deletions: match[2] === '-' ? 0 : parseInt(match[2], 10),
-          });
-        }
-      }
-
-      return [
-        {
-          commitHash,
-          parentHashes: (lines[1] ?? '').trim().split(/\s+/).filter(Boolean),
-          author: lines[2].trim(),
-          authorEmail: lines[3].trim().toLowerCase(),
-          committedAtMs: parseInt(lines[4].trim(), 10) * 1000,
-          committer: lines[5].trim(),
-          refs: lines[6].trim(),
-          subject: lines[7].trim(),
-          body: lines.slice(9, bodyEnd).join('\n').trim(),
-          fileChanges,
-        },
-      ];
-    });
+  return readGitLog(cwd, maxCommits);
 }
 
 export async function ingestRepo(opts: {
@@ -100,40 +69,174 @@ export async function ingestRepo(opts: {
   }
   const teamID = repo.teamID;
 
-  // Every Commit needs a Student, and every Student needs a User, so build both from commit authors.
-  const studentIdByEmail = new Map<string, number>();
+    // Load existing users and students for this team.
+  const existingUsers = await db.orm.public.User
+    .select('userID', 'email', 'username', 'name')
+    .all();
+
+  const existingStudents = await db.orm.public.Student
+    .select('userID', 'teamID')
+    .all();
+
+  const studentsOnTeam: {
+    userID: number;
+    email: string;
+    username: string | null;
+    name: string | null;
+  }[] = existingStudents
+    .filter((student) => student.teamID === teamID)
+    .flatMap((student) => {
+      const user = existingUsers.find(
+        (u) => u.userID === student.userID
+      );
+
+      return user ? [user] : [];
+    });
+
+  const studentIdByIdentity = new Map<string, number>();
+
+  // Cache GitHub user profiles to avoid repeated API calls.
+  const githubProfileCache = new Map<
+    string,
+    { username: string; name: string | null } | null
+  >();
+
+  async function getCachedGithubUser(username: string) {
+    if (!githubProfileCache.has(username)) {
+      const profile = await getGithubUser(username);
+      githubProfileCache.set(username, profile);
+    }
+
+    return githubProfileCache.get(username) ?? null;
+  }
+
   async function studentIdFor(email: string, name: string): Promise<number> {
-    const key = email || `${name}@unknown`;
-    const cached = studentIdByEmail.get(key);
+    const githubUsername = usernameFromEmail(email) ?? usernameFromAuthor(name);
+    const emailIdentity = normalizeIdentity(email.split('@')[0]);
+    const authorName = normalizeName(name);
+
+    const githubProfile = githubUsername
+      ? await getCachedGithubUser(githubUsername)
+      : null;
+
+    const githubName = githubProfile?.name?.trim() || null;
+
+    const cacheKey = githubUsername
+      ? `github:${githubUsername}`
+      : `email:${email.toLowerCase()}`;
+
+    const cached = studentIdByIdentity.get(cacheKey);
     if (cached !== undefined) return cached;
 
-    let user = await db.orm.public.User.where({ email: key }).first();
-    let student = user ? await db.orm.public.Student.where({ userID: user.userID }).first() : null;
+    // Match by GitHub username.
+    let matches = githubUsername
+      ? studentsOnTeam.filter(
+          (student) =>
+            student.username?.toLowerCase() === githubUsername ||
+            usernameFromEmail(student.email) === githubUsername
+        )
+      : [];
 
-    // Student.userID is the primary key, so a user can be on only one team. When this author is
-    // already on another team, give them a per-team identity rather than moving their commits.
-    if (user && student && student.teamID !== teamID) {
-      const scoped = `${key}#team${teamID}`;
-      user = (await db.orm.public.User.where({ email: scoped }).first())
-        ?? (await db.orm.public.User.create({ email: scoped, name }));
-      student = await db.orm.public.Student.where({ userID: user.userID }).first();
-    } else if (!user) {
-      user = await db.orm.public.User.create({ email: key, name });
+    // If there is no username match, compare the email prefix against existing GitHub usernames.
+    if (matches.length === 0 && emailIdentity) {
+      matches = studentsOnTeam.filter(
+        (student) =>
+          student.username &&
+          normalizeIdentity(student.username) === emailIdentity
+      );
     }
+
+    // Else, use the author name only if there is one unique match.
+    if (matches.length === 0 && authorName) {
+      matches = studentsOnTeam.filter(
+        (student) =>
+          student.name &&
+          normalizeName(student.name) === authorName
+      );
+    }
+
+    if (matches.length === 1) {
+      const matchedUser = matches[0];
+
+      const updates: {
+        username?: string;
+        name?: string;
+      } = {};
+
+      // Save a newly discovered GitHub username.
+      if (githubUsername && !matchedUser.username) {
+        updates.username = githubUsername;
+        matchedUser.username = githubUsername;
+      }
+
+      // Use GitHub profile name if existing name is missing or just the GitHub username.
+      if (
+        githubName &&
+        (!matchedUser.name ||
+          normalizeName(matchedUser.name) === normalizeName(githubUsername ?? ''))
+      ) {
+        updates.name = githubName;
+        matchedUser.name = githubName;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await db.orm.public.User.update(
+          { userID: matchedUser.userID },
+          updates
+        );
+      }
+
+      studentIdByIdentity.set(cacheKey, matchedUser.userID);
+      return matchedUser.userID;
+    }
+
+    // No unique match: create or reuse a user by email.
+    const key = email || `${name}@unknown`;
+
+    let user = await db.orm.public.User.where({ email: key }).first();
+
+    if (!user) {
+      user = await db.orm.public.User.create({
+        email: key,
+        name: githubName ?? name,
+        username: githubUsername,
+      });
+    }
+
+    let student = await db.orm.public.Student
+      .where({ userID: user.userID })
+      .first();
 
     if (!student) {
-      await db.orm.public.Student.create({ userID: user.userID, teamID });
+      await db.orm.public.Student.create({
+        userID: user.userID,
+        teamID,
+      });
     }
-    studentIdByEmail.set(key, user.userID);
+
+    studentIdByIdentity.set(cacheKey, user.userID);
+
+    studentsOnTeam.push({
+      ...user,
+      username: user.username ?? githubUsername,
+    });
+
     return user.userID;
   }
 
   // commitHash is the global primary key, so dedupe against every stored commit, not just this repo's.
+  const humanCommits = commits.filter(
+  (commit) => !isBotAuthor(commit.author, commit.authorEmail)
+  );
+
   const existingHashes = new Set(
     (await db.orm.public.Commit.select('commitHash').all()).map((c) => c.commitHash)
   );
-  const newCommits = commits.filter((c) => !existingHashes.has(c.commitHash));
 
+  const newCommits = humanCommits.filter(
+    (commit) => !existingHashes.has(commit.commitHash)
+  );
+  
   for (const commit of newCommits) {
     const studentID = await studentIdFor(commit.authorEmail, commit.author);
 

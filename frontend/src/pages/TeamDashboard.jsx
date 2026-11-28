@@ -1,17 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "../App.css";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { PanelLeftOpen } from "lucide-react";
 import AppHeader from "../components/AppHeader.jsx";
+import Breadcrumbs from "../components/Breadcrumbs.jsx";
 import LogoutButton from "../components/auth/LogoutButton.jsx";
 import Profile from "../components/auth/Profile.jsx";
+import MembersTab from "../components/MembersTab.jsx";
 import CommitLog from "../components/team/CommitLog.jsx";
 import ContributionCategories from "../components/team/ContributionCategories.jsx";
 import ProjectStructurePanel from "../components/team/ProjectStructurePanel.jsx";
+import TeamHeader from "../components/team/TeamHeader.jsx";
 import TeamOverview from "../components/team/TeamOverview.jsx";
+import { teamCrumbs } from "../utils/breadcrumbs.js";
 import { replaceFileLabel } from "../utils/fileLabels.js";
 
 const PAGE_SIZE = 10;
+
+const TABS = [
+    { id: "overview", label: "Overview" },
+    { id: "members", label: "Members" },
+];
 
 async function getJson(path) {
     const response = await fetch(path);
@@ -24,7 +33,17 @@ function TeamDashboard() {
     const { teamId } = useParams();
     const [commits, setCommits] = useState([]);
     const [stats, setStats] = useState(null);
+    const [course, setCourse] = useState(null);
     const [page, setPage] = useState(1);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = TABS.some((t) => t.id === searchParams.get("tab")) ? searchParams.get("tab") : "overview";
+    const memberParam = Number(searchParams.get("member"));
+    const expandedMemberId = Number.isInteger(memberParam) && memberParam > 0 ? memberParam : null;
+    const [members, setMembers] = useState(null);
+    const [membersError, setMembersError] = useState(null);
+    const [coverage, setCoverage] = useState(null);
+    const [coverageError, setCoverageError] = useState(null);
+    const [commitsVersion, setCommitsVersion] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [tree, setTree] = useState(null);
@@ -51,6 +70,68 @@ function TeamDashboard() {
             .catch((err) => setError(err.message))
             .finally(() => setLoading(false));
     }, [teamId]);
+
+    // The breadcrumb names the course; if that lookup fails the crumb still links there, it just reads "Course".
+    useEffect(() => {
+        if (!stats?.courseID) {
+            setCourse(null);
+            return undefined;
+        }
+        let cancelled = false;
+        getJson("/courses")
+            .then((rows) => !cancelled && setCourse(rows.find((row) => row.courseID === stats.courseID) ?? null))
+            .catch(() => !cancelled && setCourse(null));
+        return () => {
+            cancelled = true;
+        };
+    }, [stats?.courseID]);
+
+    useEffect(() => {
+        setMembers(null);
+        setMembersError(null);
+    }, [teamId]);
+
+    // Contribution scores depend on file labels, so members are fetched again whenever labels change
+    // (commitsVersion). The list is not cleared first, so open cards stay put while scores refresh.
+    useEffect(() => {
+        let cancelled = false;
+        getJson(`/repositories/${teamId}/members`)
+            .then((rows) => {
+                if (cancelled) return;
+                setMembers(rows);
+                setMembersError(null);
+            })
+            .catch((err) => !cancelled && setMembersError(err.message));
+        return () => {
+            cancelled = true;
+        };
+    }, [teamId, commitsVersion]);
+
+    useEffect(() => {
+        setCoverage(null);
+        setCoverageError(null);
+    }, [teamId]);
+
+    // Label coverage changes whenever labels do, so it is fetched again on the same trigger as members. It is
+    // not cleared first, so the panel does not flicker while the new figure loads.
+    useEffect(() => {
+        let cancelled = false;
+        getJson(`/repositories/${teamId}/label-coverage`)
+            .then((data) => {
+                if (cancelled) return;
+                setCoverage(data);
+                setCoverageError(null);
+            })
+            .catch((err) => !cancelled && setCoverageError(err.message));
+        return () => {
+            cancelled = true;
+        };
+    }, [teamId, commitsVersion]);
+
+    const showMember = (userID) => setSearchParams(
+        userID ? { tab: "members", member: String(userID) } : { tab: "members" },
+        { replace: true },
+    );
 
     useEffect(() => {
         if (!treePanelOpen) return undefined;
@@ -137,6 +218,7 @@ function TeamDashboard() {
             getJson(`/commits?teamId=${teamId}`)
                 .then((rows) => {
                     setCommits(rows);
+                    setCommitsVersion((v) => v + 1);
                     setError(null);
                 })
                 .catch((err) => setError(err.message));
@@ -185,16 +267,12 @@ function TeamDashboard() {
                         Files
                     </span>
                 </button>
-                <div className="file-path" aria-label="Current location">
-                    <Link to={stats?.courseID ? `/course/${stats.courseID}` : "/"}>
-                        Repositories
-                    </Link>
-                    <span>/</span>
-                    <strong>{stats?.name ?? "Team dashboard"}</strong>
-                </div>
+                <Breadcrumbs crumbs={teamCrumbs({ stats, course })} />
             </AppHeader>
 
             <ProjectStructurePanel
+                coverage={coverage}
+                coverageError={coverageError}
                 isOpen={treePanelOpen}
                 tree={tree}
                 treeLoading={treeLoading}
@@ -211,27 +289,71 @@ function TeamDashboard() {
             />
 
             <main id="main-content" className="team-page">
-                <TeamOverview stats={stats} loading={loading} error={error} />
-                <CommitLog
-                    commits={commits}
-                    visibleCommits={visibleCommits}
-                    loading={loading}
-                    error={error}
-                    page={page}
-                    pageCount={pageCount}
-                    firstShown={firstShown}
-                    lastShown={lastShown}
-                    onPrevious={() => setPage(page - 1)}
-                    onNext={() => setPage(page + 1)}
-                />
-                <ContributionCategories
-                    tree={tree}
-                    treeError={treeError}
-                    treeLoading={treeLoading}
-                    savingPaths={savingPaths}
-                    labelErrors={labelErrors}
-                    onCategoryChange={saveCategory}
-                />
+                <TeamHeader stats={stats} loading={loading} />
+
+                <div className="team-tabs" role="tablist" aria-label="Team views">
+                    {TABS.map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            id={`team-tab-${tab.id}`}
+                            aria-selected={activeTab === tab.id}
+                            aria-controls={`team-tabpanel-${tab.id}`}
+                            className={`team-tab${activeTab === tab.id ? " is-active" : ""}`}
+                            onClick={() => setSearchParams(tab.id === "overview" ? {} : { tab: tab.id }, { replace: true })}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+
+                {activeTab === "members" && (
+                    <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-members" aria-labelledby="team-tab-members">
+                        <MembersTab
+                            teamId={teamId}
+                            members={members}
+                            loading={!members && !membersError}
+                            error={membersError}
+                            expandedId={expandedMemberId}
+                            onExpandedChange={showMember}
+                            commitsVersion={commitsVersion}
+                        />
+                    </div>
+                )}
+
+                {activeTab === "overview" && (
+                    <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-overview" aria-labelledby="team-tab-overview">
+                        <TeamOverview
+                            stats={stats}
+                            loading={loading}
+                            error={error}
+                            members={members}
+                            membersError={membersError}
+                            onShowMember={showMember}
+                        />
+                        <CommitLog
+                            commits={commits}
+                            visibleCommits={visibleCommits}
+                            loading={loading}
+                            error={error}
+                            page={page}
+                            pageCount={pageCount}
+                            firstShown={firstShown}
+                            lastShown={lastShown}
+                            onPrevious={() => setPage(page - 1)}
+                            onNext={() => setPage(page + 1)}
+                        />
+                        <ContributionCategories
+                            tree={tree}
+                            treeError={treeError}
+                            treeLoading={treeLoading}
+                            savingPaths={savingPaths}
+                            labelErrors={labelErrors}
+                            onCategoryChange={saveCategory}
+                        />
+                    </div>
+                )}
             </main>
         </>
     );

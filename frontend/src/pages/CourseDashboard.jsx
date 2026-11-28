@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import "../App.css";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import NavBar from "../components/NavBar.jsx";
+import { courseCrumbs } from "../utils/breadcrumbs.js";
+import ContributionWeightsPanel from "../components/ContributionWeightsPanel.jsx";
 
 async function post(path) {
     const response = await fetch(path, { method: "POST" });
@@ -110,7 +112,7 @@ function CourseDashboard() {
 
     return (
         <div>
-            <NavBar />
+            <NavBar crumbs={courseCrumbs({ course })} />
 
             <div>
                 <Link to="/" className="back-link">← All Courses</Link>
@@ -124,9 +126,14 @@ function CourseDashboard() {
                     </div>
 
                     <div className="course-actions">
+                        <button className="repo-button" type="button" onClick={() => navigate(`/course/${courseId}/roster`)}>
+                            View Roster
+                        </button>
+
                         <button className="repo-button" type="button" onClick={syncRepos} disabled={syncing || running}>
                             {syncing ? "Syncing..." : "Sync from GitHub"}
                         </button>
+
                         <button className="repo-button" type="button" onClick={ingestAll} disabled={syncing || running || repos.length === 0}>
                             {running ? `Ingesting ${job.completed} / ${job.total}...` : "Ingest all"}
                         </button>
@@ -140,6 +147,8 @@ function CourseDashboard() {
                         {failed.length > 0 && `, ${failed.length} failed`}.
                     </p>
                 )}
+
+                <ContributionWeightsPanel courseId={courseId} />
 
                 <form className="analyze-repo" onSubmit={analyze}>
                     <input

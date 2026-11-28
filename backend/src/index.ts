@@ -14,9 +14,18 @@ import {
   type FileCategory,
 } from './lib/fileLabels.js';
 import { directoryPaths, filePaths, readRepositoryTree, RepositoryTreeError } from './lib/repositoryTree.js';
-import { countPullRequestsMerged } from './lib/stats.js';
+import { countPullRequestsMerged, memberStats } from './lib/stats.js';
+import { contributionDetail, contributionSummary, coverageDetail } from './lib/contribution.js';
+import { courseContribution, teamContribution, teamLabelCoverage } from './lib/teamContribution.js';
+import { parseCourseId, parseWeightsInput } from './lib/courseWeights.js';
+import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/courseWeightsStore.js';
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
-import { GithubAppError, installUrl } from './lib/githubApp.js';
+import {
+  GithubAppError,
+  installUrl,
+  installationToken,
+  listOrganizationMembers,
+} from './lib/githubApp.js';
 import { activeAlertRows, buildTeamAlerts, type TeamAlert } from './lib/alerts.js';
 
 const app = express();
@@ -169,6 +178,43 @@ app.get('/repositories/:teamId/stats', async (req, res) => {
   }
 });
 
+// One row per team member with their own totals; merge commits are excluded from commit and line counts.
+app.get('/repositories/:teamId/members', async (req, res) => {
+  try {
+    const teamID = parseTeamId(req.params.teamId);
+    if (!teamID) {
+      res.status(400).json({ error: 'Invalid repository id.' });
+      return;
+    }
+    if (!(await db.orm.public.Repository.where({ teamID }).first())) {
+      res.status(404).json({ error: 'Repository not found' });
+      return;
+    }
+
+    const { students, commits } = await commitsForTeam(teamID);
+    const [users, fileChanges, contribution] = await Promise.all([
+      db.orm.public.User.all(),
+      commits.length === 0
+        ? Promise.resolve([])
+        : db.orm.public.FileChange.where((change) => change.commitHash.in(commits.map((c) => c.commitHash))).all(),
+      teamContribution(teamID),
+    ]);
+    const usersById = new Map(users.map((u) => [u.userID, u]));
+    const members = students.flatMap((s) => {
+      const user = usersById.get(s.userID);
+      return user ? [{ userID: user.userID, name: user.name, username: user.username, email: user.email }] : [];
+    });
+    res.json(
+      memberStats({ members, commits, fileChanges })
+        .map((member) => ({ ...member, contribution: contributionDetail(contribution.members.get(member.userID)) }))
+        .sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name)),
+    );
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong loading team members.' });
+  }
+});
+
 app.get('/repositories/:teamId/tree', async (req, res) => {
   try {
     const teamID = parseTeamId(req.params.teamId);
@@ -211,6 +257,26 @@ app.get('/repositories/:teamId/tree', async (req, res) => {
       console.error(err);
       res.status(500).json({ error: 'Something went wrong loading that repository tree.' });
     }
+  }
+});
+
+// How much of the team's work is covered by a file or directory label, and the folders holding the most
+// unlabeled work. Scores only count labeled files, so this tells an instructor what labeling would unlock.
+app.get('/repositories/:teamId/label-coverage', async (req, res) => {
+  try {
+    const teamID = parseTeamId(req.params.teamId);
+    if (!teamID) {
+      res.status(400).json({ error: 'Invalid repository id.' });
+      return;
+    }
+    if (!(await db.orm.public.Repository.where({ teamID }).first())) {
+      res.status(404).json({ error: 'Repository not found' });
+      return;
+    }
+    res.json(coverageDetail(await teamLabelCoverage(teamID)));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong loading label coverage.' });
   }
 });
 
@@ -334,7 +400,7 @@ app.delete('/repositories/:teamId/directory-labels', async (req, res) => {
   }
 });
 
-// Optional ?teamId= narrows to commits written by that team's students.
+// Optional ?teamId= narrows to commits written by that team's students; ?studentId= (with teamId) to one student.
 app.get('/commits', async (req, res) => {
   try {
     if (!req.query.teamId) {
@@ -343,7 +409,8 @@ app.get('/commits', async (req, res) => {
     }
 
     const teamID = Number(req.query.teamId);
-    const commits = (await commitsForTeam(teamID)).commits;
+    const studentID = req.query.studentId === undefined ? null : Number(req.query.studentId);
+    const commits = (await commitsForTeam(teamID)).commits.filter((c) => studentID === null || c.studentID === studentID);
     const commitHashes = new Set(commits.map((commit) => commit.commitHash));
     const [labels, directoryLabels, fileChanges] = await Promise.all([
       db.orm.public.RepositoryFileLabel.where({ teamID }).all(),
@@ -425,6 +492,141 @@ app.post('/courses/:courseId/ingest', async (req, res) => {
 
 app.get('/courses/:courseId/ingest', (req, res) => {
   res.json(ingestStatus(Number(req.params.courseId)) ?? { status: 'idle' });
+});
+
+// returns all students assigned to repositories in a course
+app.get('/courses/:courseId/roster', async (req, res) => {
+  try {
+    const courseID = Number(req.params.courseId);
+    const course = await db.orm.public.Course.where({ courseID }).first();
+
+    if (!course) {
+      res.status(404).json({ error: 'Course not found' });
+      return;
+    }
+
+    const repositories = await db.orm.public.Repository.where({ courseID }).all();
+    const teamIDs = new Set(repositories.map((repo) => repo.teamID));
+    const teamNamesById = new Map(
+      repositories.map((repo) => [repo.teamID, repo.name])
+    );
+
+    const [students, users, contribution] = await Promise.all([
+      db.orm.public.Student.all(),
+      db.orm.public.User.all(),
+      courseContribution(courseID),
+    ]);
+
+    const usersById = new Map(users.map((user) => [user.userID, user]));
+
+    const rosterMap = new Map();
+
+    students
+      .filter((student) => teamIDs.has(student.teamID))
+      .forEach((student) => {
+        const user = usersById.get(student.userID);
+
+        if (!rosterMap.has(student.userID)) {
+          rosterMap.set(student.userID, {
+            ...student,
+            name: user?.name ?? null,
+            email: user?.email ?? null,
+            username: user?.username ?? null,
+            teamID: student.teamID,
+            teamName: teamNamesById.get(student.teamID) ?? null,
+            role: 'Student',
+            contribution: contributionSummary(contribution.get(student.teamID)?.members.get(student.userID)),
+          });
+        }
+      });
+
+    const roster = Array.from(rosterMap.values())
+      .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
+
+    res.json(roster);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// The contribution weights in effect for a course: the instructor's, or the defaults while it has never been
+// customized. Like the other routes, these do not check who is calling yet.
+app.get('/courses/:courseId/contribution-weights', async (req, res) => {
+  try {
+    const courseID = parseCourseId(req.params.courseId);
+    if (!courseID) {
+      res.status(400).json({ error: 'Invalid course id.' });
+      return;
+    }
+    res.json(await getCourseWeights(courseID));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// Replaces the course's weights. All categories are required, each a whole percent, totaling exactly 100.
+app.put('/courses/:courseId/contribution-weights', async (req, res) => {
+  try {
+    const courseID = parseCourseId(req.params.courseId);
+    if (!courseID) {
+      res.status(400).json({ error: 'Invalid course id.' });
+      return;
+    }
+    const parsed = parseWeightsInput(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+    res.json(await saveCourseWeights(courseID, parsed.weights));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// Back to the defaults.
+app.delete('/courses/:courseId/contribution-weights', async (req, res) => {
+  try {
+    const courseID = parseCourseId(req.params.courseId);
+    if (!courseID) {
+      res.status(400).json({ error: 'Invalid course id.' });
+      return;
+    }
+    res.json(await resetCourseWeights(courseID));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// retrieves all members of a GitHub organization connected to a course
+app.get('/courses/:courseId/github-members', async (req, res) => {
+  try {
+    const courseID = Number(req.params.courseId);
+    const course = await db.orm.public.Course.where({ courseID }).first();
+
+    if (!course) {
+      res.status(404).json({ error: 'Course not found' });
+      return;
+    }
+
+    if (!course.githubOrg || !course.installationId) {
+      res.status(400).json({ error: 'Course is not connected to a GitHub organization.' });
+      return;
+    }
+
+    const token = await installationToken(course.installationId);
+    const members = await listOrganizationMembers(course.githubOrg, token);
+
+    console.log('GitHub roster debug:', {
+      organization: course.githubOrg,
+      installationId: course.installationId,
+      memberCount: members.length,
+      members,
+    });
+
+    res.json(members);
+  } catch (err) {
+    sendError(res, err);
+  }
 });
 
 const PORT = process.env.PORT ?? 3001;
