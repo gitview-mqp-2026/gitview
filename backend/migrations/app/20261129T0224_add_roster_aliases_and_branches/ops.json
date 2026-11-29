@@ -1,0 +1,443 @@
+[
+  {
+    "id": "table.commitBranch",
+    "label": "Create table \"commitBranch\"",
+    "summary": "Creates table \"commitBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "commitBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"commitBranch\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"commitBranch\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"commitBranch\"",
+        "sql": "CREATE TABLE \"public\".\"commitBranch\" (\n  \"branchName\" text NOT NULL,\n  \"commitHash\" text NOT NULL,\n  \"teamID\" int4 NOT NULL,\n  PRIMARY KEY (\"teamID\", \"branchName\", \"commitHash\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"commitBranch\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"commitBranch\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.repositoryBranch",
+    "label": "Create table \"repositoryBranch\"",
+    "summary": "Creates table \"repositoryBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "repositoryBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"repositoryBranch\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"repositoryBranch\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"repositoryBranch\"",
+        "sql": "CREATE TABLE \"public\".\"repositoryBranch\" (\n  \"ingestedAt\" timestamptz NOT NULL,\n  \"name\" text NOT NULL,\n  \"teamID\" int4 NOT NULL,\n  \"tipHash\" text NOT NULL,\n  PRIMARY KEY (\"teamID\", \"name\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"repositoryBranch\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"repositoryBranch\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.studentAlias",
+    "label": "Create table \"studentAlias\"",
+    "summary": "Creates table \"studentAlias\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "studentAlias"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"studentAlias\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"studentAlias\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"studentAlias\"",
+        "sql": "CREATE TABLE \"public\".\"studentAlias\" (\n  \"identity\" text NOT NULL,\n  \"teamID\" int4 NOT NULL,\n  \"userID\" int4 NOT NULL,\n  PRIMARY KEY (\"teamID\", \"identity\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"studentAlias\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"studentAlias\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.commitBranch.commitBranch_commitHash_idx_a57efd78",
+    "label": "Create index \"commitBranch_commitHash_idx_a57efd78\" on \"commitBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "commitBranch_commitHash_idx_a57efd78",
+        "table": "commitBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"commitBranch_commitHash_idx_a57efd78\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"commitBranch_commitHash_idx_a57efd78\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"commitBranch_commitHash_idx_a57efd78\"",
+        "sql": "CREATE INDEX \"commitBranch_commitHash_idx_a57efd78\" ON \"public\".\"commitBranch\" (\"commitHash\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"commitBranch_commitHash_idx_a57efd78\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"commitBranch_commitHash_idx_a57efd78\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.commitBranch.commitBranch_teamID_branchName_idx_53fd2c22",
+    "label": "Create index \"commitBranch_teamID_branchName_idx_53fd2c22\" on \"commitBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "commitBranch_teamID_branchName_idx_53fd2c22",
+        "table": "commitBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"commitBranch_teamID_branchName_idx_53fd2c22\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"commitBranch_teamID_branchName_idx_53fd2c22\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"commitBranch_teamID_branchName_idx_53fd2c22\"",
+        "sql": "CREATE INDEX \"commitBranch_teamID_branchName_idx_53fd2c22\" ON \"public\".\"commitBranch\" (\"teamID\", \"branchName\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"commitBranch_teamID_branchName_idx_53fd2c22\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"commitBranch_teamID_branchName_idx_53fd2c22\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.repositoryBranch.repositoryBranch_teamID_idx_fe196944",
+    "label": "Create index \"repositoryBranch_teamID_idx_fe196944\" on \"repositoryBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "repositoryBranch_teamID_idx_fe196944",
+        "table": "repositoryBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"repositoryBranch_teamID_idx_fe196944\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"repositoryBranch_teamID_idx_fe196944\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"repositoryBranch_teamID_idx_fe196944\"",
+        "sql": "CREATE INDEX \"repositoryBranch_teamID_idx_fe196944\" ON \"public\".\"repositoryBranch\" (\"teamID\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"repositoryBranch_teamID_idx_fe196944\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"repositoryBranch_teamID_idx_fe196944\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.studentAlias.studentAlias_userID_idx_d00403d7",
+    "label": "Create index \"studentAlias_userID_idx_d00403d7\" on \"studentAlias\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "studentAlias_userID_idx_d00403d7",
+        "table": "studentAlias"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"studentAlias_userID_idx_d00403d7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"studentAlias_userID_idx_d00403d7\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"studentAlias_userID_idx_d00403d7\"",
+        "sql": "CREATE INDEX \"studentAlias_userID_idx_d00403d7\" ON \"public\".\"studentAlias\" (\"userID\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"studentAlias_userID_idx_d00403d7\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"studentAlias_userID_idx_d00403d7\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.commitBranch.commitBranch_teamID_branchName_fkey",
+    "label": "Add foreign key \"commitBranch_teamID_branchName_fkey\" on \"commitBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "commitBranch_teamID_branchName_fkey",
+        "table": "commitBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"commitBranch_teamID_branchName_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "commitBranch_teamID_branchName_fkey",
+          "public",
+          "\"public\".\"commitBranch\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"commitBranch_teamID_branchName_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"commitBranch\"\nADD CONSTRAINT \"commitBranch_teamID_branchName_fkey\"\nFOREIGN KEY (\"teamID\", \"branchName\")\nREFERENCES \"public\".\"repositoryBranch\" (\"teamID\", \"name\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"commitBranch_teamID_branchName_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "commitBranch_teamID_branchName_fkey",
+          "public",
+          "\"public\".\"commitBranch\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.commitBranch.commitBranch_commitHash_fkey",
+    "label": "Add foreign key \"commitBranch_commitHash_fkey\" on \"commitBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "commitBranch_commitHash_fkey",
+        "table": "commitBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"commitBranch_commitHash_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "commitBranch_commitHash_fkey",
+          "public",
+          "\"public\".\"commitBranch\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"commitBranch_commitHash_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"commitBranch\"\nADD CONSTRAINT \"commitBranch_commitHash_fkey\"\nFOREIGN KEY (\"commitHash\")\nREFERENCES \"public\".\"commit\" (\"commitHash\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"commitBranch_commitHash_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "commitBranch_commitHash_fkey",
+          "public",
+          "\"public\".\"commitBranch\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.repositoryBranch.repositoryBranch_teamID_fkey",
+    "label": "Add foreign key \"repositoryBranch_teamID_fkey\" on \"repositoryBranch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "repositoryBranch_teamID_fkey",
+        "table": "repositoryBranch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"repositoryBranch_teamID_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "repositoryBranch_teamID_fkey",
+          "public",
+          "\"public\".\"repositoryBranch\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"repositoryBranch_teamID_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"repositoryBranch\"\nADD CONSTRAINT \"repositoryBranch_teamID_fkey\"\nFOREIGN KEY (\"teamID\")\nREFERENCES \"public\".\"repository\" (\"teamID\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"repositoryBranch_teamID_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "repositoryBranch_teamID_fkey",
+          "public",
+          "\"public\".\"repositoryBranch\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.studentAlias.studentAlias_userID_fkey",
+    "label": "Add foreign key \"studentAlias_userID_fkey\" on \"studentAlias\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "studentAlias_userID_fkey",
+        "table": "studentAlias"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"studentAlias_userID_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "studentAlias_userID_fkey",
+          "public",
+          "\"public\".\"studentAlias\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"studentAlias_userID_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"studentAlias\"\nADD CONSTRAINT \"studentAlias_userID_fkey\"\nFOREIGN KEY (\"userID\")\nREFERENCES \"public\".\"student\" (\"userID\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"studentAlias_userID_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "studentAlias_userID_fkey",
+          "public",
+          "\"public\".\"studentAlias\""
+        ]
+      }
+    ]
+  }
+]

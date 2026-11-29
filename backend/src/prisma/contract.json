@@ -24,6 +24,10 @@
       "model": "Course",
       "namespace": "public"
     },
+    "courseCategoryWeight": {
+      "model": "CourseCategoryWeight",
+      "namespace": "public"
+    },
     "feedback": {
       "model": "Feedback",
       "namespace": "public"
@@ -556,9 +560,31 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "weightsUpdatedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
+              "categoryWeights": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "courseID"
+                  ],
+                  "targetFields": [
+                    "courseID"
+                  ]
+                },
+                "to": {
+                  "model": "CourseCategoryWeight",
+                  "namespace": "public"
+                }
+              },
               "instructor": {
                 "cardinality": "N:1",
                 "on": {
@@ -612,10 +638,70 @@
                 },
                 "repoPattern": {
                   "column": "repoPattern"
+                },
+                "weightsUpdatedAt": {
+                  "column": "weightsUpdatedAt"
                 }
               },
               "namespaceId": "public",
               "table": "course"
+            }
+          },
+          "CourseCategoryWeight": {
+            "fields": {
+              "category": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "courseID": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "percent": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "course": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "courseID"
+                  ],
+                  "targetFields": [
+                    "courseID"
+                  ]
+                },
+                "to": {
+                  "model": "Course",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "category": {
+                  "column": "category"
+                },
+                "courseID": {
+                  "column": "courseID"
+                },
+                "percent": {
+                  "column": "percent"
+                }
+              },
+              "namespaceId": "public",
+              "table": "courseCategoryWeight"
             }
           },
           "Feedback": {
@@ -1870,6 +1956,11 @@
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": true
+                },
+                "weightsUpdatedAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -1913,6 +2004,61 @@
                   ]
                 }
               ]
+            },
+            "courseCategoryWeight": {
+              "columns": {
+                "category": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "courseID": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "percent": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "courseID"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "courseCategoryWeight"
+                  },
+                  "target": {
+                    "columns": [
+                      "courseID"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "course"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "courseID"
+                  ],
+                  "name": "courseCategoryWeight_courseID_idx_7300c0bc",
+                  "prefix": "courseCategoryWeight_courseID_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "courseID",
+                  "category"
+                ]
+              },
+              "uniques": []
             },
             "feedback": {
               "columns": {
@@ -2542,7 +2688,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "82e567dbd6b3945e9ae49b1c3955276e397b1c4339b9b42813abb9cbbe6c73ad"
+    "storageHash": "397eec512506fb6fe9c821dc5d82401fcb2667d09b099ecc02689d11cd2f6b9a"
   },
   "capabilities": {
     "postgres": {

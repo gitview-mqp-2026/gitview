@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import "../App.css";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import NavBar from "../components/NavBar.jsx";
+import { courseCrumbs } from "../utils/breadcrumbs.js";
+import ContributionWeightsPanel from "../components/ContributionWeightsPanel.jsx";
 
 async function post(path) {
     const response = await fetch(path, { method: "POST" });
@@ -95,7 +97,7 @@ function CourseDashboard() {
             const response = await fetch("/repositories/analyze", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ url }),
+                body: JSON.stringify({ url, courseId }),
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
@@ -110,7 +112,7 @@ function CourseDashboard() {
 
     return (
         <div>
-            <NavBar />
+            <NavBar crumbs={courseCrumbs({ course })} />
 
             <div>
                 <Link to="/" className="back-link">← All Courses</Link>
@@ -145,6 +147,8 @@ function CourseDashboard() {
                         {failed.length > 0 && `, ${failed.length} failed`}.
                     </p>
                 )}
+
+                <ContributionWeightsPanel courseId={courseId} />
 
                 <form className="analyze-repo" onSubmit={analyze}>
                     <input
@@ -182,10 +186,6 @@ function CourseDashboard() {
                         </div>
                     </section>
                 )}
-
-                <Link to="/alignment" className="link-button">
-                    Go to File Alignment
-                </Link>
             </div>
         </div>
     );

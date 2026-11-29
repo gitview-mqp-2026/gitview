@@ -4,10 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "tsx --test src/lib/repositoryTree.test.ts src/lib/fileLabels.test.ts",
+    "test": "tsx --test src/lib/*.test.ts",
     "dev": "tsx watch src/index.ts",
     "contract:emit": "prisma contract emit",
-    "ingest": "tsx src/scripts/ingest-git-log.ts"
+    "ingest": "tsx src/scripts/ingest-git-log.ts",
+    "refresh-file-changes": "tsx src/scripts/refresh-file-changes.ts"
   },
   "keywords": [],
   "author": "",

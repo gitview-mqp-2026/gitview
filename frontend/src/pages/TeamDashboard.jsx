@@ -1,10 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "../App.css";
-import { Link, useParams } from "react-router-dom";
-import RepositoryTree from "../components/RepositoryTree.jsx";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { PanelLeftOpen } from "lucide-react";
+import AppHeader from "../components/AppHeader.jsx";
+import Breadcrumbs from "../components/Breadcrumbs.jsx";
+import LogoutButton from "../components/auth/LogoutButton.jsx";
+import Profile from "../components/auth/Profile.jsx";
+import MembersTab from "../components/MembersTab.jsx";
+import CommitLog from "../components/team/CommitLog.jsx";
+import ContributionCategories from "../components/team/ContributionCategories.jsx";
+import ProjectStructurePanel from "../components/team/ProjectStructurePanel.jsx";
+import TeamHeader from "../components/team/TeamHeader.jsx";
+import TeamOverview from "../components/team/TeamOverview.jsx";
+import { teamCrumbs } from "../utils/breadcrumbs.js";
 import { replaceFileLabel } from "../utils/fileLabels.js";
 
 const PAGE_SIZE = 10;
+
+const TABS = [
+    { id: "overview", label: "Overview" },
+    { id: "members", label: "Members" },
+];
 
 async function getJson(path) {
     const response = await fetch(path);
@@ -17,7 +33,17 @@ function TeamDashboard() {
     const { teamId } = useParams();
     const [commits, setCommits] = useState([]);
     const [stats, setStats] = useState(null);
+    const [course, setCourse] = useState(null);
     const [page, setPage] = useState(1);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = TABS.some((t) => t.id === searchParams.get("tab")) ? searchParams.get("tab") : "overview";
+    const memberParam = Number(searchParams.get("member"));
+    const expandedMemberId = Number.isInteger(memberParam) && memberParam > 0 ? memberParam : null;
+    const [members, setMembers] = useState(null);
+    const [membersError, setMembersError] = useState(null);
+    const [coverage, setCoverage] = useState(null);
+    const [coverageError, setCoverageError] = useState(null);
+    const [commitsVersion, setCommitsVersion] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [tree, setTree] = useState(null);
@@ -44,6 +70,68 @@ function TeamDashboard() {
             .catch((err) => setError(err.message))
             .finally(() => setLoading(false));
     }, [teamId]);
+
+    // The breadcrumb names the course; if that lookup fails the crumb still links there, it just reads "Course".
+    useEffect(() => {
+        if (!stats?.courseID) {
+            setCourse(null);
+            return undefined;
+        }
+        let cancelled = false;
+        getJson("/courses")
+            .then((rows) => !cancelled && setCourse(rows.find((row) => row.courseID === stats.courseID) ?? null))
+            .catch(() => !cancelled && setCourse(null));
+        return () => {
+            cancelled = true;
+        };
+    }, [stats?.courseID]);
+
+    useEffect(() => {
+        setMembers(null);
+        setMembersError(null);
+    }, [teamId]);
+
+    // Contribution scores depend on file labels, so members are fetched again whenever labels change
+    // (commitsVersion). The list is not cleared first, so open cards stay put while scores refresh.
+    useEffect(() => {
+        let cancelled = false;
+        getJson(`/repositories/${teamId}/members`)
+            .then((rows) => {
+                if (cancelled) return;
+                setMembers(rows);
+                setMembersError(null);
+            })
+            .catch((err) => !cancelled && setMembersError(err.message));
+        return () => {
+            cancelled = true;
+        };
+    }, [teamId, commitsVersion]);
+
+    useEffect(() => {
+        setCoverage(null);
+        setCoverageError(null);
+    }, [teamId]);
+
+    // Label coverage changes whenever labels do, so it is fetched again on the same trigger as members. It is
+    // not cleared first, so the panel does not flicker while the new figure loads.
+    useEffect(() => {
+        let cancelled = false;
+        getJson(`/repositories/${teamId}/label-coverage`)
+            .then((data) => {
+                if (cancelled) return;
+                setCoverage(data);
+                setCoverageError(null);
+            })
+            .catch((err) => !cancelled && setCoverageError(err.message));
+        return () => {
+            cancelled = true;
+        };
+    }, [teamId, commitsVersion]);
+
+    const showMember = (userID) => setSearchParams(
+        userID ? { tab: "members", member: String(userID) } : { tab: "members" },
+        { replace: true },
+    );
 
     useEffect(() => {
         if (!treePanelOpen) return undefined;
@@ -82,19 +170,25 @@ function TeamDashboard() {
         };
     }, [teamId]);
 
-    const labelsByPath = useMemo(
+    const fileLabelsByPath = useMemo(
         () => new Map((tree?.labels ?? []).map((label) => [label.path, label.category])),
         [tree],
     );
+    const directoryLabelsByPath = useMemo(
+        () => new Map((tree?.directoryLabels ?? []).map((label) => [label.path, label.category])),
+        [tree],
+    );
 
-    const saveFileCategory = async (path, category) => {
+    const saveCategory = async (labelType, path, category) => {
         if (!tree || savingPaths.has(path)) return;
 
-        const previousLabel = tree.labels.find((label) => label.path === path) ?? null;
+        const labelsKey = labelType === "directory" ? "directoryLabels" : "labels";
+        const endpoint = labelType === "directory" ? "directory-labels" : "file-labels";
+        const previousLabel = (tree[labelsKey] ?? []).find((label) => label.path === path) ?? null;
         const optimisticLabel = category ? { path, category, present: true } : null;
         setTree((current) => current && ({
             ...current,
-            labels: replaceFileLabel(current.labels, path, optimisticLabel),
+            [labelsKey]: replaceFileLabel(current[labelsKey] ?? [], path, optimisticLabel),
         }));
         setSavingPaths((current) => new Set(current).add(path));
         setLabelErrors((current) => {
@@ -105,12 +199,12 @@ function TeamDashboard() {
 
         try {
             const response = category
-                ? await fetch(`/repositories/${teamId}/file-labels`, {
+                ? await fetch(`/repositories/${teamId}/${endpoint}`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ path, category }),
                 })
-                : await fetch(`/repositories/${teamId}/file-labels?${new URLSearchParams({ path })}`, {
+                : await fetch(`/repositories/${teamId}/${endpoint}?${new URLSearchParams({ path })}`, {
                     method: "DELETE",
                 });
             const data = response.status === 204 ? null : await response.json().catch(() => ({}));
@@ -118,19 +212,20 @@ function TeamDashboard() {
             if (data) {
                 setTree((current) => current && ({
                     ...current,
-                    labels: replaceFileLabel(current.labels, path, data),
+                    [labelsKey]: replaceFileLabel(current[labelsKey] ?? [], path, data),
                 }));
             }
             getJson(`/commits?teamId=${teamId}`)
                 .then((rows) => {
                     setCommits(rows);
+                    setCommitsVersion((v) => v + 1);
                     setError(null);
                 })
                 .catch((err) => setError(err.message));
         } catch (err) {
             setTree((current) => current && ({
                 ...current,
-                labels: replaceFileLabel(current.labels, path, previousLabel),
+                [labelsKey]: replaceFileLabel(current[labelsKey] ?? [], path, previousLabel),
             }));
             setLabelErrors((current) => new Map(current).set(path, err.message));
         } finally {
@@ -142,297 +237,125 @@ function TeamDashboard() {
         }
     };
 
-    const stat = (value) => (loading || error || !stats ? "—" : value);
-
     const pageCount = Math.max(1, Math.ceil(commits.length / PAGE_SIZE));
     const firstShown = (page - 1) * PAGE_SIZE + 1;
     const lastShown = Math.min(page * PAGE_SIZE, commits.length);
     const visibleCommits = commits.slice(firstShown - 1, lastShown);
 
     return (
-        <div>
-            <header className="nav-bar">
-                <Link to="/" className="logo">GitView</Link>
+        <>
+            <AppHeader actions={(
+                <div className="nav-account">
+                    <Profile />
+                    <LogoutButton />
+                </div>
+            )}>
                 <button
                     ref={treePanelToggle}
                     className="tree-panel-toggle"
                     type="button"
                     aria-controls="project-structure-panel"
                     aria-expanded={treePanelOpen}
+                    aria-label="Project structure"
                     onClick={() => setTreePanelOpen((open) => !open)}
                 >
-                    Project structure
+                    <PanelLeftOpen size={16} aria-hidden="true" />
+                    <span className="tree-panel-label tree-panel-label-long" aria-hidden="true">
+                        Project structure
+                    </span>
+                    <span className="tree-panel-label tree-panel-label-short" aria-hidden="true">
+                        Files
+                    </span>
                 </button>
-                <div className="file-path">
-                    <span>CS3733 Software Engineering</span>
-                    <span>/</span>
-                    <span>A26</span>
-                    <span>/</span>
-                    <span>Section 02</span>
-                    <span>/</span>
-                    <strong>Team 1</strong>
+                <Breadcrumbs crumbs={teamCrumbs({ stats, course })} />
+            </AppHeader>
+
+            <ProjectStructurePanel
+                coverage={coverage}
+                coverageError={coverageError}
+                isOpen={treePanelOpen}
+                tree={tree}
+                treeLoading={treeLoading}
+                treeError={treeError}
+                fileLabelsByPath={fileLabelsByPath}
+                directoryLabelsByPath={directoryLabelsByPath}
+                savingPaths={savingPaths}
+                labelErrors={labelErrors}
+                onCategoryChange={saveCategory}
+                onClose={() => {
+                    setTreePanelOpen(false);
+                    treePanelToggle.current?.focus();
+                }}
+            />
+
+            <main id="main-content" className="team-page">
+                <TeamHeader stats={stats} loading={loading} />
+
+                <div className="team-tabs" role="tablist" aria-label="Team views">
+                    {TABS.map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            id={`team-tab-${tab.id}`}
+                            aria-selected={activeTab === tab.id}
+                            aria-controls={`team-tabpanel-${tab.id}`}
+                            className={`team-tab${activeTab === tab.id ? " is-active" : ""}`}
+                            onClick={() => setSearchParams(tab.id === "overview" ? {} : { tab: tab.id }, { replace: true })}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
                 </div>
 
-                <div className="nav-actions">
-                    <div className="inbox-button"></div>
-                    <div className="profile-button"></div>
-                </div>
-            </header>
-
-            <aside
-                id="project-structure-panel"
-                className={`project-structure-panel${treePanelOpen ? " is-open" : ""}`}
-                aria-hidden={!treePanelOpen}
-                inert={!treePanelOpen}
-            >
-                <div className="project-structure-panel-header">
-                    <div>
-                        <h2>Project structure</h2>
-                        {tree && (
-                            <code title={tree.commitHash}>
-                                {tree.branch} @ {tree.commitHash.slice(0, 7)}
-                            </code>
-                        )}
+                {activeTab === "members" && (
+                    <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-members" aria-labelledby="team-tab-members">
+                        <MembersTab
+                            teamId={teamId}
+                            members={members}
+                            loading={!members && !membersError}
+                            error={membersError}
+                            expandedId={expandedMemberId}
+                            onExpandedChange={showMember}
+                            commitsVersion={commitsVersion}
+                        />
                     </div>
-                    <button
-                        className="project-structure-panel-close"
-                        type="button"
-                        aria-label="Close project structure"
-                        onClick={() => {
-                            setTreePanelOpen(false);
-                            treePanelToggle.current?.focus();
-                        }}
-                    >
-                        ×
-                    </button>
-                </div>
+                )}
 
-                <div className="tree-container">
-                    {treeLoading && <p>Loading project structure…</p>}
-                    {treeError && <p className="repo-error" role="alert">Could not load project structure: {treeError}</p>}
-                    {tree && (
-                        <RepositoryTree
-                            key={tree.commitHash}
-                            nodes={tree.nodes}
-                            categories={tree.categories}
-                            labelsByPath={labelsByPath}
+                {activeTab === "overview" && (
+                    <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-overview" aria-labelledby="team-tab-overview">
+                        <TeamOverview
+                            stats={stats}
+                            loading={loading}
+                            error={error}
+                            members={members}
+                            membersError={membersError}
+                            onShowMember={showMember}
+                        />
+                        <CommitLog
+                            commits={commits}
+                            visibleCommits={visibleCommits}
+                            loading={loading}
+                            error={error}
+                            page={page}
+                            pageCount={pageCount}
+                            firstShown={firstShown}
+                            lastShown={lastShown}
+                            onPrevious={() => setPage(page - 1)}
+                            onNext={() => setPage(page + 1)}
+                        />
+                        <ContributionCategories
+                            tree={tree}
+                            treeError={treeError}
+                            treeLoading={treeLoading}
                             savingPaths={savingPaths}
                             labelErrors={labelErrors}
-                            onCategoryChange={saveFileCategory}
+                            onCategoryChange={saveCategory}
                         />
-                    )}
-                </div>
-            </aside>
-
-            <main className="team-page">
-                {/* Team Header */}
-                <section className="team-header">
-                    <div>
-                        <Link to={stats?.courseID ? `/course/${stats.courseID}` : "/"} className="back-link">← All repositories</Link>
-                        <h1>{stats?.name ?? "Team"}</h1>
-                        <p>{stats ? `${stats.members} ${stats.members === 1 ? "member" : "members"} · ${stats.url}` : ""}</p>
                     </div>
-
-                    <button>last 30 days</button>
-                </section>
-
-                {/* Stats Overview */}
-                <section className="stats-overview">
-                    <div className="stat-card">
-                        <span>COMMITS</span>
-                        <strong>{stat(stats?.commits)}</strong>
-                    </div>
-
-                    <div className="stat-card">
-                        <span>PRS MERGED</span>
-                        <strong>{stat(stats?.prsMerged)}</strong>
-                    </div>
-
-                    <div className="stat-card">
-                        <span>COMMENTS</span>
-                        <strong>{stat(stats?.comments)}</strong>
-                    </div>
-
-                    <div className="stat-card">
-                        <span>ISSUES CLOSED</span>
-                        <strong>{stat(stats?.issuesClosed)}</strong>
-                    </div>
-
-                    <div className="stat-card">
-                        <span>ALERTS</span>
-                        <strong>9</strong>
-                    </div>
-                </section>
-
-                <section className="two-columns">
-                    {/* Alerts (MOCKED) */}
-                    <div className="container">
-                        <h2>Alerts</h2>
-
-                        <div className="content">
-                            <div className="alert">
-                                <div className="profile-button"></div>
-                                <span>Student 2 - no commits in 12 days</span>
-                            </div>
-
-                            <div className="alert">
-                                <div className="profile-button"></div>
-                                <span>Student 4 - work below team's average amount</span>
-                            </div>
-
-                            <div className="alert">
-                                <div className="profile-button"></div>
-                                <span>Student 3 - all commits made near deadline</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Members */}
-                    <div className="container">
-                        <h2>Members</h2>
-
-                        <div className="content">
-                            <div className="member">
-                                <div className="profile-button"></div>
-                                <span>Student 2 · username</span>
-                            </div>
-
-                            <div className="member">
-                                <div className="profile-button"></div>
-                                <span>Student 4 · username</span>
-                            </div>
-
-                            <div className="member">
-                                <div className="profile-button"></div>
-                                <span>Student 3 · username</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                {/* Commit Log (live from /commits) */}
-                <section className="significant-commits">
-                    <h2>Commit log</h2>
-
-                    {loading && <p>Loading commits…</p>}
-                    {error && <p style={{ color: "red" }}>Could not load commits: {error}</p>}
-
-                    {!loading && !error && (
-                        <>
-                            <table className="categories-table">
-                                <thead>
-                                    <tr>
-                                        <th>Hash</th>
-                                        <th>Subject</th>
-                                        <th>Author</th>
-                                        <th>Date</th>
-                                        <th>Categories from files</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {commits.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={5}>No commits found for this repository.</td>
-                                        </tr>
-                                    ) : (
-                                        visibleCommits.map((c) => (
-                                            <tr key={c.commitHash}>
-                                                <td><code>{c.commitHash.slice(0, 7)}</code></td>
-                                                <td>{c.commitSubject}</td>
-                                                <td>{c.author}</td>
-                                                <td>{new Date(c.dateTime).toLocaleDateString()}</td>
-                                                <td className="commit-tags-cell">
-                                                    <div
-                                                        className="commit-tag-summary"
-                                                        title="Derived from labeled files changed by this commit"
-                                                    >
-                                                        {(c.tags ?? []).map((tag) => (
-                                                            <span className="file-category-badge" key={tag}>{tag}</span>
-                                                        ))}
-                                                        {(c.tags ?? []).length === 0 && <span className="empty-category">None</span>}
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-
-                            {pageCount > 1 && (
-                                <div className="pager">
-                                    <button type="button" onClick={() => setPage(page - 1)} disabled={page === 1}>
-                                        Previous
-                                    </button>
-                                    <span>
-                                        Page {page} of {pageCount} · {firstShown}–{lastShown} of {commits.length}
-                                    </span>
-                                    <button type="button" onClick={() => setPage(page + 1)} disabled={page === pageCount}>
-                                        Next
-                                    </button>
-                                </div>
-                            )}
-                        </>
-                    )}
-                </section>
-
-                {/* Major Contribution Categories */}
-                <section className="contribution-categories">
-                    <h2>Major contribution categories</h2>
-
-                    <table className="categories-table">
-                        <thead>
-                            <tr>
-                                <th>Category</th>
-                                <th>Directly labeled files</th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            {(tree?.categories ?? []).map((category) => {
-                                const labels = tree.labels.filter((label) => label.category === category);
-                                return (
-                                    <tr key={category}>
-                                        <td>{category}</td>
-                                        <td>
-                                            {labels.length === 0 ? (
-                                                <span className="empty-category">None</span>
-                                            ) : (
-                                                <ul className="category-paths">
-                                                    {labels.map((label) => (
-                                                        <li key={label.path}>
-                                                            <code>{label.path}</code>
-                                                            {!label.present && <span className="missing-path">Missing from branch</span>}
-                                                            <button
-                                                                type="button"
-                                                                disabled={savingPaths.has(label.path)}
-                                                                onClick={() => saveFileCategory(label.path, "")}
-                                                            >
-                                                                Remove
-                                                            </button>
-                                                            {labelErrors.get(label.path) && (
-                                                                <span className="tree-save-error" role="alert">
-                                                                    {labelErrors.get(label.path)}
-                                                                </span>
-                                                            )}
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            )}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            {!tree && (
-                                <tr>
-                                    <td colSpan={2}>{treeLoading ? "Loading categories…" : "Categories unavailable."}</td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </section>
-
+                )}
             </main>
-        </div>
+        </>
     );
 }
 
