@@ -25,11 +25,11 @@ function groupBy<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
   return groups;
 }
 
-async function fileChangesForCommits(hashes: readonly string[]) {
+async function fileChangesForCommits(hashes: readonly string[], models = db.orm.public) {
   const chunks: string[][] = [];
   for (let i = 0; i < hashes.length; i += HASH_CHUNK_SIZE) chunks.push(hashes.slice(i, i + HASH_CHUNK_SIZE));
   const rows = await Promise.all(
-    chunks.map((chunk) => db.orm.public.FileChange.where((change) => change.commitHash.in(chunk)).all()),
+    chunks.map((chunk) => models.FileChange.where((change) => change.commitHash.in(chunk)).all()),
   );
   return rows.flat();
 }
@@ -85,15 +85,22 @@ export async function contributionForTeams(
   return results;
 }
 
-// Scored with the weights of the course the team belongs to (the defaults when the course never customized them,
-// or the team has no course), unless the caller passes weights explicitly, as a preview does.
-export async function teamContribution(teamID: number, weights?: CategoryWeights): Promise<TeamContribution> {
-  let resolved = weights;
-  if (!resolved) {
-    const repository = await db.orm.public.Repository.where({ teamID }).first();
-    resolved = repository?.courseID ? (await getCourseWeights(repository.courseID)).weights : undefined;
-  }
-  return (await contributionForTeams([teamID], resolved)).get(teamID)!;
+// Score the same roster and commits the team endpoint is already returning.
+export async function teamContribution(
+  teamID: number,
+  courseID: number | null,
+  { members, commits }: Pick<ContributionInput, 'members' | 'commits'>,
+  models = db.orm.public,
+) {
+  const [fileChanges, fileLabels, directoryLabels, courseWeights] = await Promise.all([
+    fileChangesForCommits(commits.map((commit) => commit.commitHash), models),
+    models.RepositoryFileLabel.where({ teamID }).all(),
+    models.RepositoryDirectoryLabel.where({ teamID }).all(),
+    courseID === null ? undefined : getCourseWeights(courseID, models),
+  ]);
+  const resolve = categoryResolver(fileLabels, directoryLabels);
+  const contribution = contributionIndex({ members, commits, fileChanges, resolve, weights: courseWeights?.weights });
+  return { contribution, fileChanges };
 }
 
 // Every team in a course in one pass, using that course's weights: the roster page needs all of them at once, and

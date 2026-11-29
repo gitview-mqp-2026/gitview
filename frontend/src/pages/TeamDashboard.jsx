@@ -58,18 +58,26 @@ function TeamDashboard() {
         setLoading(true);
         setError(null);
         setPage(1);
+    }, [teamId]);
 
+    useEffect(() => {
+        let cancelled = false;
         Promise.all([
             getJson(`/commits?teamId=${teamId}`),
             getJson(`/repositories/${teamId}/stats`),
         ])
             .then(([commitRows, statRows]) => {
+                if (cancelled) return;
                 setCommits(commitRows);
                 setStats(statRows);
+                setError(null);
             })
-            .catch((err) => setError(err.message))
-            .finally(() => setLoading(false));
-    }, [teamId]);
+            .catch((err) => !cancelled && setError(err.message))
+            .finally(() => !cancelled && setLoading(false));
+        return () => {
+            cancelled = true;
+        };
+    }, [teamId, commitsVersion]);
 
     // The breadcrumb names the course; if that lookup fails the crumb still links there, it just reads "Course".
     useEffect(() => {
@@ -215,13 +223,7 @@ function TeamDashboard() {
                     [labelsKey]: replaceFileLabel(current[labelsKey] ?? [], path, data),
                 }));
             }
-            getJson(`/commits?teamId=${teamId}`)
-                .then((rows) => {
-                    setCommits(rows);
-                    setCommitsVersion((v) => v + 1);
-                    setError(null);
-                })
-                .catch((err) => setError(err.message));
+            setCommitsVersion((v) => v + 1);
         } catch (err) {
             setTree((current) => current && ({
                 ...current,

@@ -5,8 +5,9 @@ dist/
 !.env.example
 backend/.repos/
 
-# Local agent and Playwright artifacts
-/AGENTS.md
+# Local Markdown and Playwright artifacts
+*.[mM][dD]
+!/README.md
 /.playwright-mcp/
 /playwright-*.png
 /dashboard-*.png

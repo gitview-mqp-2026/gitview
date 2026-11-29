@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeAlertRows, buildTeamAlerts, INACTIVITY_DAYS } from './alerts.js';
+import { buildTeamAlerts, INACTIVITY_DAYS, reconcileAlertRows } from './alerts.js';
+import { contributionIndex, type CategoryWeights } from './contribution.js';
+import { categoryResolver } from './fileLabels.js';
 
 const instant = (value: string) => ({ epochMilliseconds: Date.parse(value) });
 
@@ -18,7 +20,7 @@ test('buildTeamAlerts derives inactivity and Monday deadline activity from commi
       { commitHash: 'commit', studentID: 2, dateTime: instant('2026-11-09T12:00:00Z'), isMerge: 0 },
       { commitHash: 'sunday', studentID: 3, dateTime: instant('2026-11-08T12:00:00Z'), isMerge: 0 },
     ],
-    Date.parse('2026-11-10T12:00:00Z'),
+    { nowMs: Date.parse('2026-11-10T12:00:00Z') },
   );
 
   assert.equal(INACTIVITY_DAYS, 7);
@@ -28,6 +30,8 @@ test('buildTeamAlerts derives inactivity and Monday deadline activity from commi
       studentID: 1,
       commitHash: 'old',
       daysInactive: 7,
+      severity: 'medium',
+      detail: 'No commits in 7 days',
       message: 'Ada Lovelace - no commits in 7 days',
     },
     {
@@ -36,7 +40,9 @@ test('buildTeamAlerts derives inactivity and Monday deadline activity from commi
       commitHash: 'merge',
       commitCount: 2,
       mergeCount: 1,
-      message: '@grace - 2 commits made on Monday deadlines, including 1 merge',
+      severity: 'low',
+      detail: '2 commits made on a Monday deadline, including 1 merge',
+      message: '@grace - 2 commits made on a Monday deadline, including 1 merge',
     },
   ]);
 });
@@ -52,23 +58,134 @@ test('buildTeamAlerts ignores future timestamps, sub-threshold inactivity, and m
       { commitHash: 'recent', studentID: 1, dateTime: instant('2026-11-03T12:00:01Z'), isMerge: 0 },
       { commitHash: 'future', studentID: 2, dateTime: instant('2026-11-11T12:00:00Z'), isMerge: 0 },
     ],
-    Date.parse('2026-11-10T12:00:00Z'),
+    { nowMs: Date.parse('2026-11-10T12:00:00Z') },
   );
 
   assert.deepEqual(alerts, []);
 });
 
-test('activeAlertRows keeps the database identity of generated alerts', () => {
-  assert.deepEqual(activeAlertRows([{
-    type: 'inactivity',
-    studentID: 7,
-    commitHash: 'a'.repeat(40),
-    daysInactive: 8,
-    message: 'Ada - no commits in 8 days',
-  }]), [{
-    alertType: 'inactivity',
-    alertStatus: 'active',
-    commitHash: 'a'.repeat(40),
-    studentID: 7,
-  }]);
+test('inactivity keeps its row across refreshes, archives on recovery, and can recur', () => {
+  const students = [{ userID: 7, displayName: 'Ada' }];
+  const firstCommit = { commitHash: 'first', studentID: 7, dateTime: instant('2026-11-03T12:00:00Z'), isMerge: 0 };
+  const recoveryCommit = { ...firstCommit, commitHash: 'recent', dateTime: instant('2026-11-18T12:00:00Z') };
+  const first = buildTeamAlerts(students, [firstCommit], { nowMs: Date.parse('2026-11-10T12:00:00Z') });
+  const initial = reconcileAlertRows([], first, [firstCommit]);
+  assert.deepEqual(initial.create, [
+    { alertType: 'inactivity', alertStatus: 'active', commitHash: 'first', studentID: 7 },
+  ]);
+  const stored = initial.create.map((row) => ({ ...row, alertID: 42 }));
+
+  const prolonged = buildTeamAlerts(students, [firstCommit], { nowMs: Date.parse('2026-11-17T12:00:00Z') });
+  assert.equal(prolonged[0]?.severity, 'high');
+  assert.deepEqual(reconcileAlertRows(stored, prolonged, [firstCommit]), { archive: [], update: [], create: [], archivedAlerts: [] });
+
+  const recovered = buildTeamAlerts(students, [firstCommit, recoveryCommit], { nowMs: Date.parse('2026-11-19T12:00:00Z') });
+  const resolved = reconcileAlertRows(stored, recovered, [firstCommit, recoveryCommit]);
+  assert.deepEqual(resolved.archive, [42]);
+  assert.deepEqual(resolved.archivedAlerts, [
+    { alertID: 42, studentID: 7, commitHash: 'first', detail: 'Went at least 7 days without a commit', evidenceAt: '2026-11-03T12:00:00.000Z' },
+  ]);
+
+  const recurrence = buildTeamAlerts(students, [firstCommit, recoveryCommit], { nowMs: Date.parse('2026-11-25T12:00:00Z') });
+  const archived = stored.map((row) => ({ ...row, alertStatus: 'archived' }));
+  const next = reconcileAlertRows(archived, recurrence, [firstCommit, recoveryCommit]);
+  assert.deepEqual(next.create, [
+    { alertType: 'inactivity', alertStatus: 'active', commitHash: 'recent', studentID: 7 },
+  ]);
+  assert.deepEqual(next.archive, []);
+  assert.deepEqual(next.archivedAlerts, resolved.archivedAlerts);
+  // A refresh that misses the recovery can still tell this is a different gap.
+  assert.deepEqual(reconcileAlertRows(stored, recurrence, [firstCommit, recoveryCommit]), { ...next, archive: [42] });
+
+  const backfilled = { ...firstCommit, commitHash: 'backfilled', dateTime: instant('2026-11-04T12:00:00Z') };
+  const revised = reconcileAlertRows(stored, recurrence, [firstCommit, backfilled, recoveryCommit]);
+  assert.deepEqual(revised, { archive: [], update: [{ alertID: 42, commitHash: 'recent' }], create: [], archivedAlerts: [] });
+});
+
+test('old Monday activity expires, while a new evidence commit keeps an ongoing contribution alert active', () => {
+  const monday = { commitHash: 'monday', studentID: 1, dateTime: instant('2026-11-09T12:00:00Z'), isMerge: 0 };
+  const recent = { ...monday, commitHash: 'recent', dateTime: instant('2026-11-15T12:00:00Z') };
+  const alerts = buildTeamAlerts([{ userID: 1, displayName: 'Ada' }], [monday, recent], {
+    nowMs: Date.parse('2026-11-16T12:00:00Z'),
+  });
+  assert.deepEqual(alerts, []);
+  const contribution = gradeAlerts().filter((alert) => alert.studentID === 2);
+  const changes = reconcileAlertRows([
+    { alertID: 1, alertType: 'deadline', alertStatus: 'active', studentID: 1, commitHash: 'monday' },
+    { alertID: 2, alertType: 'below-team-average', alertStatus: 'active', studentID: 2, commitHash: 'old-evidence' },
+    { alertID: 3, alertType: 'manual-review', alertStatus: 'active', studentID: 2, commitHash: 'old-evidence' },
+  ], contribution, [monday, recent, ...gradingCommits]);
+  assert.deepEqual(changes.archive, [1]);
+  assert.deepEqual(changes.update, [{ alertID: 2, commitHash: 'frontend' }]);
+  assert.deepEqual(changes.create, []);
+});
+
+const gradingMembers = ['Backend specialist', 'Frontend specialist', 'Styling only', 'No commits']
+  .map((displayName, index) => ({ userID: index + 1, displayName }));
+const gradingDate = instant('2026-11-10T12:00:00Z');
+const gradingCommits = [
+  { commitHash: 'backend', studentID: 1, dateTime: gradingDate, isMerge: 0 },
+  { commitHash: 'frontend', studentID: 2, dateTime: instant('2026-11-10T11:00:00Z'), isMerge: 0 },
+  { commitHash: 'styling', studentID: 3, dateTime: gradingDate, isMerge: 0 },
+];
+const gradingChanges = [
+  { commitHash: 'backend', filePath: 'db/schema.sql', additions: 200, deletions: 0 },
+  { commitHash: 'backend', filePath: 'api/routes.js', additions: 200, deletions: 0 },
+  { commitHash: 'frontend', filePath: 'ui/view.jsx', additions: 150, deletions: 0 },
+  { commitHash: 'styling', filePath: 'styles/theme.css', additions: 200, deletions: 0 },
+];
+const gradingLabels = [
+  { path: 'db', category: 'Database' },
+  { path: 'api', category: 'Routes/Endpoints' },
+  { path: 'ui', category: 'Templates/Components' },
+  { path: 'styles', category: 'Styling' },
+];
+
+function gradeAlerts(fileChanges = gradingChanges, labels = gradingLabels, weights?: CategoryWeights) {
+  const contribution = contributionIndex({
+    members: gradingMembers,
+    commits: gradingCommits,
+    fileChanges,
+    resolve: categoryResolver([], labels),
+    weights,
+  });
+  return buildTeamAlerts(gradingMembers, gradingCommits, { contribution, nowMs: gradingDate.epochMilliseconds });
+}
+
+test('grading alerts follow the FSI colors and credit core specialists, including a quiet member', () => {
+  const alerts = gradeAlerts();
+  assert.deepEqual(alerts.map(({ type, studentID }) => [type, studentID]), [
+    ['below-team-average', 2],
+    ['below-team-average', 3],
+    ['insufficient-core-work', 3],
+    ['below-team-average', 4],
+    ['insufficient-core-work', 4],
+  ]);
+  const frontend = alerts.find((alert) => alert.studentID === 2);
+  assert.equal(frontend?.type === 'below-team-average' && frontend.level, 'red');
+  assert.deepEqual(reconcileAlertRows([], alerts, gradingCommits).create.filter((row) => row.studentID === 4), [
+    { alertType: 'below-team-average', studentID: 4, commitHash: 'backend', alertStatus: 'active' },
+    { alertType: 'insufficient-core-work', studentID: 4, commitHash: 'backend', alertStatus: 'active' },
+  ]);
+});
+
+test('grading alerts respond to changed weights and labels, and skip gray scores', () => {
+  const weights = { Database: 25, 'Routes/Endpoints': 25, 'Templates/Components': 15, Styling: 35 };
+  const yellow = gradeAlerts(gradingChanges, gradingLabels, weights)
+    .find((alert) => alert.studentID === 1 && alert.type === 'below-team-average');
+  assert.equal(yellow?.type === 'below-team-average' && yellow.level, 'yellow');
+  assert.equal(gradeAlerts(gradingChanges, gradingLabels, weights)
+    .some((alert) => alert.studentID === 3 && alert.type === 'insufficient-core-work'), false);
+  assert.equal(gradeAlerts(gradingChanges, gradingLabels.filter(({ path }) => path === 'styles')).length, 0);
+});
+
+test('tiny work in a high-weight category does not bypass a severe core-work shortfall', () => {
+  const alerts = gradeAlerts([
+    ...gradingChanges,
+    { commitHash: 'styling', filePath: 'forms/tiny.jsx', additions: 1, deletions: 0 },
+  ], [
+    ...gradingLabels,
+    { path: 'forms', category: 'Forms' },
+  ], { Database: 25, 'Routes/Endpoints': 25, 'Templates/Components': 15, Forms: 30, Styling: 5 });
+  assert.equal(alerts.some((alert) => alert.studentID === 3 && alert.type === 'insufficient-core-work'), true);
 });

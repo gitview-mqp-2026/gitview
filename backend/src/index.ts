@@ -13,39 +13,23 @@ import { parseCourseId, parseWeightsInput } from './lib/courseWeights.js';
 import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/courseWeightsStore.js';
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
 import { GithubAppError, installUrl } from './lib/githubApp.js';
-import { activeAlertRows, buildTeamAlerts, type TeamAlert } from './lib/alerts.js';
+import { buildTeamAlerts, reconcileAlertRows } from './lib/alerts.js';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 // Commits written by a team's students, newest first.
-async function commitsForTeam(teamID: number) {
-  const students = await db.orm.public.Student.where({ teamID }).all();
+async function commitsForTeam(teamID: number, models = db.orm.public) {
+  const students = await models.Student.where({ teamID }).all();
   const studentIds = students.map((student) => student.userID);
   const commits = studentIds.length === 0
     ? []
-    : await db.orm.public.Commit
+    : await models.Commit
       .where((commit) => commit.studentID.in(studentIds))
       .orderBy((commit) => commit.dateTime.desc())
       .all();
   return { students, commits };
-}
-
-async function replaceStoredAlerts(studentIds: number[], alerts: readonly TeamAlert[]) {
-  if (studentIds.length === 0) return;
-
-  await db.transaction(async (tx) => {
-    const stored = await tx.orm.public.Alert.where((alert) => alert.studentID.in(studentIds)).all();
-    for (const alert of stored) {
-      if (alert.alertType === 'inactivity' || alert.alertType === 'deadline') {
-        await tx.orm.public.Alert.where({ alertID: alert.alertID }).delete();
-      }
-    }
-    for (const alert of activeAlertRows(alerts)) {
-      await tx.orm.public.Alert.create(alert);
-    }
-  });
 }
 
 async function replaceStoredCommitTags(
@@ -119,47 +103,74 @@ app.post('/repositories/analyze', async (req, res) => {
 // Comments and issues closed aren't in git history; they stay 0 until a source (e.g. the GitHub API) is wired in.
 app.get('/repositories/:teamId/stats', async (req, res) => {
   try {
-    const teamID = Number(req.params.teamId);
-    const repo = Number.isInteger(teamID) ? await db.orm.public.Repository.where({ teamID }).first() : null;
-    if (!repo) {
+    const teamID = parseTeamId(req.params.teamId);
+    if (teamID === null) {
       res.status(404).json({ error: 'Repository not found' });
       return;
     }
-    const { students, commits } = await commitsForTeam(teamID);
-    const studentIds = students.map((student) => student.userID);
-    const users = studentIds.length === 0
-      ? []
-      : await db.orm.public.User.where((user) => user.userID.in(studentIds)).all();
-    const usersById = new Map(users.map((user) => [user.userID, user]));
-    const teamMembers = students
-      .map((student) => {
-        const user = usersById.get(student.userID);
-        const name = user?.name?.trim() || null;
-        const username = user?.username?.trim() || null;
-        return {
-          userID: student.userID,
-          name,
-          username,
-          displayName: name ?? (username ? `@${username}` : `Student ${student.userID}`),
-        };
-      })
-      .sort((a, b) => a.userID - b.userID);
-    const alerts = buildTeamAlerts(teamMembers, commits);
-    // Alerts change with time, so refresh their materialized rows whenever team stats are read.
-    await replaceStoredAlerts(studentIds, alerts);
-    res.json({
-      teamID,
-      courseID: repo.courseID ?? null,
-      name: repo.name,
-      url: repo.url,
-      members: teamMembers.length,
-      teamMembers,
-      commits: commits.length,
-      prsMerged: countPullRequestsMerged(commits.map((c) => c.commitSubject)),
-      comments: 0,
-      issuesClosed: 0,
-      alerts,
+    const stats = await db.transaction(async (tx) => {
+      // Lock before reading alert evidence so overlapping stats requests reconcile in order.
+      await tx.execute(db.raw.sql`
+        SELECT "teamID" FROM public.repository WHERE "teamID" = ${teamID} FOR NO KEY UPDATE
+      `.affectedCount().build());
+      const models = tx.orm.public;
+      const repo = await models.Repository.where({ teamID }).first();
+      if (!repo) return null;
+
+      const { students, commits } = await commitsForTeam(teamID, models);
+      const studentIds = students.map((student) => student.userID);
+      const [users, { contribution }, stored] = await Promise.all([
+        studentIds.length === 0 ? [] : models.User.where((user) => user.userID.in(studentIds)).all(),
+        teamContribution(teamID, repo.courseID ?? null, { members: students, commits }, models),
+        studentIds.length === 0 ? [] : models.Alert.where((alert) => alert.studentID.in(studentIds))
+          .orderBy((alert) => alert.alertID.desc()).all(),
+      ]);
+      const usersById = new Map(users.map((user) => [user.userID, user]));
+      const teamMembers = students
+        .map((student) => {
+          const user = usersById.get(student.userID);
+          const name = user?.name?.trim() || null;
+          const username = user?.username?.trim() || null;
+          return {
+            userID: student.userID,
+            name,
+            username,
+            displayName: name ?? (username ? `@${username}` : `Student ${student.userID}`),
+          };
+        })
+        .sort((a, b) => a.userID - b.userID);
+      const alerts = buildTeamAlerts(teamMembers, commits, { contribution });
+      const changes = reconcileAlertRows(stored, alerts, commits);
+      for (const alertID of changes.archive) {
+        await models.Alert.where({ alertID }).update({ alertStatus: 'archived' });
+      }
+      for (const { alertID, commitHash } of changes.update) {
+        await models.Alert.where({ alertID }).update({ commitHash });
+      }
+      for (const alert of changes.create) {
+        await models.Alert.create(alert);
+      }
+
+      return {
+        teamID,
+        courseID: repo.courseID ?? null,
+        name: repo.name,
+        url: repo.url,
+        members: teamMembers.length,
+        teamMembers,
+        commits: commits.length,
+        prsMerged: countPullRequestsMerged(commits.map((c) => c.commitSubject)),
+        comments: 0,
+        issuesClosed: 0,
+        alerts,
+        archivedAlerts: changes.archivedAlerts,
+      };
     });
+    if (!stats) {
+      res.status(404).json({ error: 'Repository not found' });
+      return;
+    }
+    res.json(stats);
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
@@ -173,18 +184,16 @@ app.get('/repositories/:teamId/members', async (req, res) => {
       res.status(400).json({ error: 'Invalid repository id.' });
       return;
     }
-    if (!(await db.orm.public.Repository.where({ teamID }).first())) {
+    const repo = await db.orm.public.Repository.where({ teamID }).first();
+    if (!repo) {
       res.status(404).json({ error: 'Repository not found' });
       return;
     }
 
     const { students, commits } = await commitsForTeam(teamID);
-    const [users, fileChanges, contribution] = await Promise.all([
+    const [users, { contribution, fileChanges }] = await Promise.all([
       db.orm.public.User.all(),
-      commits.length === 0
-        ? Promise.resolve([])
-        : db.orm.public.FileChange.where((change) => change.commitHash.in(commits.map((c) => c.commitHash))).all(),
-      teamContribution(teamID),
+      teamContribution(teamID, repo.courseID ?? null, { members: students, commits }),
     ]);
     const usersById = new Map(users.map((u) => [u.userID, u]));
     const members = students.flatMap((s) => {

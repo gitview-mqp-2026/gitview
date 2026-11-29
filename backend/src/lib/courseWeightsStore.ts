@@ -17,15 +17,15 @@ export interface CourseWeightsState {
 const toIso = (value: unknown): string | null =>
   value === null || value === undefined ? null : value instanceof Date ? value.toISOString() : String(value);
 
-async function requireCourse(courseID: number) {
-  const course = await db.orm.public.Course.where({ courseID }).first();
+async function requireCourse(courseID: number, models = db.orm.public) {
+  const course = await models.Course.where({ courseID }).first();
   if (!course) throw new CourseError(404, 'Course not found');
   return course;
 }
 
-export async function getCourseWeights(courseID: number): Promise<CourseWeightsState> {
-  const course = await requireCourse(courseID);
-  const rows = await db.orm.public.CourseCategoryWeight.where({ courseID }).all();
+export async function getCourseWeights(courseID: number, models = db.orm.public): Promise<CourseWeightsState> {
+  const course = await requireCourse(courseID, models);
+  const rows = await models.CourseCategoryWeight.where({ courseID }).all();
   return {
     ...weightsFromRows(rows),
     updatedAt: toIso(course.weightsUpdatedAt),
