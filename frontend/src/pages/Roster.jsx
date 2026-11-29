@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import NavBar from "../components/NavBar.jsx";
 import ContributionBadge, { contributionDescription } from "../components/ContributionBadge.jsx";
 import { rosterCrumbs } from "../utils/breadcrumbs.js";
@@ -212,33 +213,6 @@ function Roster() {
             setImporting(false);
         }
     }
-    useEffect(() => {
-        async function fetchRoster() {
-            try {
-                const [courseResponse, rosterResponse] = await Promise.all([
-                    fetch(`/courses`),
-                    fetch(`/courses/${courseId}/roster`)
-                ]);
-
-                if (!courseResponse.ok || !rosterResponse.ok) {
-                    throw new Error("Failed to load course roster.");
-                }
-
-                const courses = await courseResponse.json();
-                const roster = await rosterResponse.json();
-
-                setCourse(courses.find((c) => String(c.courseID) === courseId) ?? null);
-                setRoster(roster);
-            } catch (error) {
-                setError(error.message);
-            } finally {
-                setLoading(false);
-            }
-        }
-
-        fetchRoster();
-    }, [courseId]);
-
     // group students by teamID
     const groupedRoster = roster.reduce((teams, student) => {
         const teamID = student.teamID || "unassigned";
@@ -265,20 +239,21 @@ function Roster() {
     return (
         <div>
             <NavBar crumbs={rosterCrumbs({ course, courseId })} />
-                <Link to={`/course/${courseId}`} className="back-link">
-                    ← Back to Course Dashboard
-                </Link>
             <div className="roster-page">
                 <div className="roster-header">
                     <div className="roster-header-info">
-                        <h1>{course?.name} Roster</h1>
-                        {course && (
-                            <p>{course.courseName} · {course.courseTerm}</p>
-                        )}
-
-                        <span className="roster-count">
-                            {roster.length} {roster.length === 1 ? "student" : "students"}
-                        </span>
+                        <Link to={`/course/${courseId}`} className="back-link">
+                            <ArrowLeft size={15} aria-hidden="true" />
+                            Back to course dashboard
+                        </Link>
+                        <span className="section-kicker">Course roster</span>
+                        <h1>{course?.courseName ?? (loading ? "Loading course…" : "Course")}</h1>
+                        <p>
+                            {course && <>{course.courseTerm} · </>}
+                            <span className="roster-count">
+                                {roster.length} {roster.length === 1 ? "student" : "students"}
+                            </span>
+                        </p>
                     </div>
 
                     <div className="roster-csv">
@@ -304,7 +279,7 @@ function Roster() {
                     </div>
                 </div>
 
-                {loading && <p>Loading roster...</p>}
+                {loading && <p className="roster-count" role="status">Loading roster…</p>}
                 {error && <p className="repo-error" role="alert">{error}</p>}
 
                 {!loading && !error && (
