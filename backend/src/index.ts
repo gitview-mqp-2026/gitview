@@ -3,16 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import { db } from './prisma/db.js';
 import { AnalyzeError, RepoUrlError } from './lib/analyze.js';
-import {
-  commitTagRows,
-  commitTagsByHash,
-  FILE_CATEGORIES,
-  normalizeFileCategory,
-  parseFileLabelInput,
-  parseFilePath,
-  parseTeamId,
-  type FileCategory,
-} from './lib/fileLabels.js';
+import { commitTagRows, commitTagsByHash, FILE_CATEGORIES, normalizeFileCategory, parseFileLabelInput, parseFilePath, parseTeamId, type FileCategory } from './lib/fileLabels.js';
+import { deleteStudent, editStudent, exportRosterCsv, importRosterCsv, mergeStudents } from './lib/roster.js';
 import { directoryPaths, filePaths, readRepositoryTree, RepositoryTreeError } from './lib/repositoryTree.js';
 import { countPullRequestsMerged, memberStats } from './lib/stats.js';
 import { contributionDetail, contributionSummary, coverageDetail } from './lib/contribution.js';
@@ -20,12 +12,7 @@ import { courseContribution, teamContribution, teamLabelCoverage } from './lib/t
 import { parseCourseId, parseWeightsInput } from './lib/courseWeights.js';
 import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/courseWeightsStore.js';
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
-import {
-  GithubAppError,
-  installUrl,
-  installationToken,
-  listOrganizationMembers,
-} from './lib/githubApp.js';
+import { GithubAppError, installUrl } from './lib/githubApp.js';
 import { activeAlertRows, buildTeamAlerts, type TeamAlert } from './lib/alerts.js';
 
 const app = express();
@@ -529,7 +516,11 @@ app.get('/courses/:courseId/roster', async (req, res) => {
         if (!rosterMap.has(student.userID)) {
           rosterMap.set(student.userID, {
             ...student,
-            name: user?.name ?? null,
+            // makes sure name is not just the GitHub username
+            name:
+              user?.name && user.name.trim().toLowerCase() !== (user.username ?? '').toLowerCase()
+                ? user.name
+                : null,
             email: user?.email ?? null,
             username: user?.username ?? null,
             teamID: student.teamID,
@@ -545,6 +536,67 @@ app.get('/courses/:courseId/roster', async (req, res) => {
 
     res.json(roster);
   } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// downloads the roster as a CSV (one row per student)
+app.get('/courses/:courseId/roster/export', async (req, res) => {
+  try {
+    const courseID = Number(req.params.courseId);
+    if (!(await db.orm.public.Course.where({ courseID }).first())) {
+      res.status(404).json({ error: 'Course not found' });
+      return;
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="roster-course-${courseID}.csv"`);
+    res.send(await exportRosterCsv(courseID));
+      } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// applies imported roster CSV by updating existing students and adding new ones
+app.post('/courses/:courseId/roster/import', async (req, res) => {
+  try {
+    const courseID = Number(req.params.courseId);
+    if (!(await db.orm.public.Course.where({ courseID }).first())) {
+      res.status(404).json({ error: 'Course not found' });
+      return;
+    }
+    res.json(await importRosterCsv(courseID, req.body?.csv));
+      } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// edits a student's name, GitHub username or email
+app.patch('/courses/:courseId/roster/:userId', async (req, res) => {
+  try {
+    await editStudent(Number(req.params.courseId), Number(req.params.userId), req.body ?? {});
+    res.json({ ok: true });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// removes a student from the course
+app.delete('/courses/:courseId/roster/:userId', async (req, res) => {
+  try {
+    await deleteStudent(Number(req.params.courseId), Number(req.params.userId));
+    res.json({ ok: true });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// merges one student into another
+app.post('/courses/:courseId/roster/merge', async (req, res) => {
+  try {
+    const { keepUserID, mergeUserID } = req.body ?? {};
+    await mergeStudents(Number(req.params.courseId), Number(keepUserID), Number(mergeUserID));
+    res.json({ ok: true });
+      } catch (err) {
     sendError(res, err);
   }
 });
@@ -592,38 +644,6 @@ app.delete('/courses/:courseId/contribution-weights', async (req, res) => {
       return;
     }
     res.json(await resetCourseWeights(courseID));
-  } catch (err) {
-    sendError(res, err);
-  }
-});
-
-// retrieves all members of a GitHub organization connected to a course
-app.get('/courses/:courseId/github-members', async (req, res) => {
-  try {
-    const courseID = Number(req.params.courseId);
-    const course = await db.orm.public.Course.where({ courseID }).first();
-
-    if (!course) {
-      res.status(404).json({ error: 'Course not found' });
-      return;
-    }
-
-    if (!course.githubOrg || !course.installationId) {
-      res.status(400).json({ error: 'Course is not connected to a GitHub organization.' });
-      return;
-    }
-
-    const token = await installationToken(course.installationId);
-    const members = await listOrganizationMembers(course.githubOrg, token);
-
-    console.log('GitHub roster debug:', {
-      organization: course.githubOrg,
-      installationId: course.installationId,
-      memberCount: members.length,
-      members,
-    });
-
-    res.json(members);
   } catch (err) {
     sendError(res, err);
   }

@@ -112,6 +112,17 @@ This creates every table declared in the data contract ([`backend/src/prisma/con
 
 > **Note:** `npx prisma db migrate` (replaying `backend/migrations/`) currently fails on an empty database, because the `add_course` migration references a table the baseline migration doesn't create. Use `db init` for a fresh local database.
 
+### After pulling a branch
+
+If the pulled branch changed `contract.prisma` (new tables or columns), your existing local database is out of date and queries fail with errors like `column course.weightsUpdatedAt does not exist`. From `backend/`, preview and then apply the changes:
+
+```bash
+npx prisma db update --dry-run   # list what would change
+npx prisma db update             # apply it to your existing database
+```
+
+Then restart the backend. On a brand-new empty database, use `npx prisma db init` (step above) instead; replaying migrations with `prisma db migrate` doesn't work on an empty database (see the note above).
+
 To confirm the database matches the contract:
 
 ```bash
