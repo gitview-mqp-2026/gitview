@@ -10,13 +10,10 @@ import "../App.css";
 function NavBar({ crumbs = HOME_CRUMBS }) {
     return (
         <AppHeader actions={(
-            <>
-                <div className="inbox-button" />
-                <div className="nav-account">
-                    <Profile />
-                    <LogoutButton />
-                </div>
-            </>
+            <div className="nav-account">
+                <Profile />
+                <LogoutButton />
+            </div>
         )}>
             <Breadcrumbs crumbs={crumbs} />
         </AppHeader>

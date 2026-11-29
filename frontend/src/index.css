@@ -7,16 +7,13 @@
     /* Primitive palette */
     --navy-1000: #070b13;
     --navy-950: #0d1b2a;
-    --navy-900: #0f1d2e;
     --navy-850: #14253a;
     --navy-800: #182b43;
     --navy-750: #1d304a;
     --navy-700: #263e5e;
-    --navy-650: #2c4566;
     --slate-500: #526a86;
     --slate-400: #7186a1;
     --slate-300: #9fb3cc;
-    --slate-100: #dce6f4;
     --slate-50: #f4f7fb;
     --indigo-600: #5264d7;
     --indigo-700: #4859c7;
@@ -51,9 +48,10 @@
     --warning-foreground: var(--navy-1000);
     --success: var(--green-300);
     --success-foreground: var(--navy-1000);
-    --border: var(--slate-500);
+    --border: var(--slate-400);
+    --border-strong: var(--slate-300);
     --border-subtle: #31465f;
-    --input: var(--slate-500);
+    --input: var(--border);
     --ring: var(--indigo-300);
 
     /* Typography */
@@ -90,10 +88,8 @@
     --radius-full: 999px;
     --radius: var(--radius-lg);
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.16);
-    --shadow-md: 0 12px 28px rgb(0 5 15 / 0.24);
-    --shadow-lg: 0 28px 75px rgb(0 5 15 / 0.38);
-    --shadow-brand: 0 8px 22px rgb(74 91 211 / 0.3);
-    --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.05);
+    --shadow-md: 0 12px 28px rgb(0 0 0 / 0.24);
+    --shadow-lg: 0 24px 64px rgb(0 0 0 / 0.42);
     --duration-fast: 150ms;
     --duration-normal: 200ms;
     --ease-standard: ease-in-out;
@@ -107,20 +103,24 @@
     --button-bg: var(--secondary);
     --button-fg: var(--secondary-foreground);
     --button-hover-bg: var(--secondary-hover);
+    --button-border: var(--border);
+    --button-hover-border: var(--border-strong);
     --button-radius: var(--radius-md);
-    --input-bg: var(--navy-750);
+    --input-bg: var(--card);
     --input-fg: var(--foreground);
     --input-border: var(--input);
     --input-placeholder: var(--muted-foreground);
     --card-bg: var(--card);
     --card-fg: var(--card-foreground);
-    --card-border: var(--border);
+    --card-border: var(--slate-500);
     --card-radius: var(--radius-lg);
     --card-shadow: var(--shadow-sm);
+    --table-header: color-mix(in srgb, var(--muted) 60%, var(--card));
+    --table-row-hover: color-mix(in srgb, var(--accent) 42%, var(--card));
     --login-card-bg: rgb(14 25 43 / 0.94);
     --login-card-border: rgb(155 171 205 / 0.14);
     --error-surface: rgb(151 46 62 / 0.26);
-    --spinner-track: rgb(255 255 255 / 0.28);
+    --spinner-track: color-mix(in srgb, var(--foreground) 28%, transparent);
     --dialog-overlay: rgb(0 0 0 / 0.58);
 }
 
@@ -200,7 +200,7 @@ button {
     padding: var(--space-2) var(--space-4);
     color: var(--button-fg);
     background: var(--button-bg);
-    border: 1px solid var(--border);
+    border: 1px solid var(--button-border);
     border-radius: var(--button-radius);
     font-size: var(--text-sm);
     font-weight: 650;
@@ -214,12 +214,12 @@ button {
         transform var(--duration-fast) ease-out;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--button-hover-bg);
-    border-color: var(--slate-400);
+    border-color: var(--button-hover-border);
 }
 
-button:active:not(:disabled) {
+button:active:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(1px);
 }
 

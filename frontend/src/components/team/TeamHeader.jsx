@@ -132,9 +132,7 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
                 <span>Analyze the repository to load its branches.</span>
             ) : catalog?.indexed === false ? (
                 <span>Run analysis to include all branches in stats and alerts.</span>
-            ) : (
-                <span>Stats and alerts cover all branches.</span>
-            )}
+            ) : null}
         </div>
     );
 }
@@ -151,7 +149,6 @@ function TeamHeader({ branch, catalog, loading, onBranchChange, savingLabels, st
                     <ArrowLeft size={15} aria-hidden="true" />
                     All repositories
                 </Link>
-                <span className="section-kicker">Repository overview</span>
                 <h1>{stats?.name ?? (loading ? "Loading repository…" : "Repository")}</h1>
                 {stats && (
                     <p className="repo-meta">

@@ -21,7 +21,7 @@ const STREAMS = [
     [0.56, "135, 85, 255", 0],
     [0.67, "111, 71, 255", 0],
 ];
-const FRAME_INTERVAL = 1000 / 60;
+const FRAME_INTERVAL = 1000 / 30;
 const GLYPH_FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 const NEAR_FONT = `700 11px ${GLYPH_FONT}`;
 const FAR_FONT = `700 9px ${GLYPH_FONT}`;
@@ -74,6 +74,8 @@ function AsciiStreamBackground() {
         if (!context || !glow) return undefined;
 
         const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const narrowScreen = window.matchMedia("(max-width: 480px)");
+        const staticFrame = () => reducedMotion.matches || narrowScreen.matches;
         const pointer = { x: -1000, y: -1000 };
         let animationFrame = 0;
         let lastFrame = 0;
@@ -159,14 +161,14 @@ function AsciiStreamBackground() {
             context.textAlign = "center";
             context.textBaseline = "middle";
             streams = buildStreams(width, height, scale, glow);
-            draw(reducedMotion.matches ? 0 : performance.now());
+            draw(staticFrame() ? 0 : performance.now());
         };
 
         const animate = (time) => {
             const elapsed = time - lastFrame;
             if (elapsed >= FRAME_INTERVAL - 1) {
                 draw(time);
-                // Allow a millisecond of refresh jitter while retaining the 60 fps schedule.
+                // Allow a millisecond of refresh jitter while retaining the 30 fps schedule.
                 lastFrame += Math.floor((elapsed + 1) / FRAME_INTERVAL) * FRAME_INTERVAL;
             }
             animationFrame = requestAnimationFrame(animate);
@@ -174,13 +176,15 @@ function AsciiStreamBackground() {
 
         const updateAnimation = () => {
             cancelAnimationFrame(animationFrame);
-            draw(reducedMotion.matches ? 0 : performance.now());
-            if (!reducedMotion.matches && !document.hidden) {
+            if (document.hidden) return;
+            draw(staticFrame() ? 0 : performance.now());
+            if (!staticFrame()) {
                 animationFrame = requestAnimationFrame(animate);
             }
         };
 
         const updatePointer = (event) => {
+            if (staticFrame() || document.hidden) return;
             const bounds = canvas.getBoundingClientRect();
             pointer.x = event.clientX - bounds.left;
             pointer.y = event.clientY - bounds.top;
@@ -191,6 +195,7 @@ function AsciiStreamBackground() {
         window.addEventListener("pointermove", updatePointer, { passive: true });
         document.addEventListener("visibilitychange", updateAnimation);
         reducedMotion.addEventListener("change", updateAnimation);
+        narrowScreen.addEventListener("change", updateAnimation);
         updateAnimation();
 
         return () => {
@@ -199,6 +204,7 @@ function AsciiStreamBackground() {
             window.removeEventListener("pointermove", updatePointer);
             document.removeEventListener("visibilitychange", updateAnimation);
             reducedMotion.removeEventListener("change", updateAnimation);
+            narrowScreen.removeEventListener("change", updateAnimation);
         };
     }, []);
 

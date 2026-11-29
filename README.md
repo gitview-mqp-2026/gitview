@@ -193,6 +193,10 @@ Repositories can be added in two ways. Both store the same canonical repository 
   npm run ingest -- --repo-path /path/to/local/repo [--repo-name <name>]
   ```
 
+### Updating an existing installation for paginated commit logs
+
+Deploy the updated backend first. From `backend/`, run `npx tsx src/scripts/backfill-commit-tags.ts` with the target database configured, then deploy the frontend. The command reconciles existing tag links in batches and can be rerun. There is no schema migration.
+
 ## Common Problems
 
 | Problem | What to check |

@@ -111,10 +111,13 @@ export function readBranchCommitHashes(cwd: string, tipHash: string): string[] {
   }).trimEnd().split('\n');
 }
 
-export function readGitLog(cwd: string, maxCommits?: number, tips?: readonly string[]): ParsedCommit[] {
+export function readGitLog(cwd: string, maxCommits?: number, tips?: readonly string[], mode?: 'metadata' | 'selected'): ParsedCommit[] {
   if (tips?.length === 0) return [];
   const refs = tips ? ['--stdin'] : ['--branches', '--remotes=origin'];
-  const raw = execFileSync('git', [...gitLogArgs(maxCommits), ...refs, '--'], {
+  const args = gitLogArgs(maxCommits);
+  if (mode === 'metadata') args.splice(args.indexOf('--numstat'), 1);
+  if (mode === 'selected') args.push('--no-walk');
+  const raw = execFileSync('git', [...args, ...refs, '--'], {
     cwd, encoding: 'utf-8', maxBuffer: 200 * 1024 * 1024,
     input: tips?.join('\n'),
   });

@@ -108,6 +108,22 @@ test('readGitLog ignores whitespace-only edits', () => {
   });
 });
 
+test('history metadata skips file changes and selected hashes read only their own diffs', () => {
+  withRepo((dir) => {
+    writeFileSync(join(dir, 'first.txt'), 'one\n');
+    commitAll(dir, 'first');
+    writeFileSync(join(dir, 'second.txt'), 'two\n');
+    commitAll(dir, 'second');
+    const [tip, first] = readGitLog(dir);
+
+    const metadata = readGitLog(dir, undefined, [tip.commitHash], 'metadata');
+    assert.deepEqual(metadata.map((commit) => commit.fileChanges), [[], []]);
+    const selected = readGitLog(dir, undefined, [tip.commitHash], 'selected');
+    assert.deepEqual(selected, [tip]);
+    assert.deepEqual(readGitLog(dir, undefined, [first.commitHash], 'selected'), [first]);
+  });
+});
+
 test('readGitLog records a move as the new path even when diff.renames is turned off', () => {
   withRepo((dir) => {
     git(dir, 'config', 'diff.renames', 'false'); // would hide renames if we relied on the default

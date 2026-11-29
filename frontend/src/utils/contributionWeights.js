@@ -24,11 +24,10 @@ export function checkWeights(categories, values, saved = null) {
 
     const allValid = Object.keys(problems).length === 0;
     const changed = saved === null || categories.some((category) => parsed[category] !== saved[category]);
-    let message;
+    let message = null;
     if (!allValid) message = "Fix the highlighted weights.";
-    else if (total === 100) message = "Adds up to 100%.";
-    else if (total < 100) message = `Adds up to ${total}%. Add ${100 - total}% more to reach 100%.`;
-    else message = `Adds up to ${total}%. Remove ${total - 100}% to reach 100%.`;
+    else if (total < 100) message = `Add ${100 - total}% to reach 100%.`;
+    else if (total > 100) message = `Remove ${total - 100}% to reach 100%.`;
 
     return {
         parsed,

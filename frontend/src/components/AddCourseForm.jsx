@@ -24,6 +24,7 @@ function AddCourseForm({ onClose, onAddCourse }) {
         const modal = dialog.current;
         const trigger = document.activeElement;
         modal.showModal();
+        modal.querySelector("#courseName")?.focus();
         return () => {
             modal.close();
             trigger?.focus();
@@ -82,7 +83,6 @@ function AddCourseForm({ onClose, onAddCourse }) {
                         <input
                             type="text"
                             id="courseName"
-                            autoFocus
                             value={courseName}
                             onChange={(e) => setCourseName(e.target.value)}
                             placeholder="e.g. CS 3733 Software Engineering"
@@ -109,13 +109,13 @@ function AddCourseForm({ onClose, onAddCourse }) {
                             <p>
                                 <strong>Step 1:</strong>{" "}
                                 <a href={installUrl} target="_blank" rel="noreferrer">Install the GitView GitHub App</a>{" "}
-                                on your organization and choose which repositories it can read.
+                                for your organization and grant access to the course repositories.
                             </p>
                         )}
 
                         <label htmlFor="githubOrg">
                             {installUrl && <strong>Step 2: </strong>}
-                            Enter the name of the organization you installed it on:
+                            GitHub organization name
                         </label>
                         <input
                             type="text"

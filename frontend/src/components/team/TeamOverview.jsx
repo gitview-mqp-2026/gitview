@@ -1,10 +1,8 @@
 import {
     Bell,
     CircleAlert,
-    CircleCheckBig,
     GitCommitHorizontal,
     GitPullRequest,
-    MessageSquare,
     Users,
 } from "lucide-react";
 import TeamAlerts from "./TeamAlerts.jsx";
@@ -20,8 +18,6 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
     const metrics = [
         { label: "Commits", value: stats?.commits, icon: GitCommitHorizontal },
         { label: "PRs merged", value: stats?.prsMerged, icon: GitPullRequest },
-        { label: "Comments", value: "Not tracked", icon: MessageSquare, unavailable: true },
-        { label: "Issues closed", value: "Not tracked", icon: CircleCheckBig, unavailable: true },
         { label: "Active alerts", value: stats?.alerts.length, icon: Bell },
     ];
 
@@ -34,8 +30,9 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                 </div>
             )}
 
-            <section className="stats-overview" aria-label="Repository statistics" aria-busy={loading}>
-                {metrics.map(({ label, value, icon: Icon, unavailable }) => (
+            <h2 className="team-summary-heading">Repository summary · All branches</h2>
+            <section className="stats-overview" aria-label="Repository statistics across all branches" aria-busy={loading}>
+                {metrics.map(({ label, value, icon: Icon }) => (
                     <article className="stat-card" key={label}>
                         <div className="stat-card-header">
                             <span>{label}</span>
@@ -44,7 +41,7 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                         {loading ? (
                             <span className="skeleton stat-skeleton" aria-hidden="true" />
                         ) : (
-                            <strong className={unavailable ? "stat-untracked" : undefined}>
+                            <strong>
                                 {error || !stats ? "—" : value}
                             </strong>
                         )}
@@ -64,10 +61,7 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
 
                 <article className="overview-card">
                     <header className="overview-card-header">
-                        <div>
-                            <h2><Users size={19} aria-hidden="true" /> Members</h2>
-                            <p>Contributors assigned to this team</p>
-                        </div>
+                        <h2><Users size={19} aria-hidden="true" /> Members</h2>
                         {!loading && !error && (
                             <span className="status-badge">{stats?.teamMembers.length ?? 0}</span>
                         )}

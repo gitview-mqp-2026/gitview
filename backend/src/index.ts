@@ -3,7 +3,9 @@ import express from 'express';
 import cors from 'cors';
 import { db } from './prisma/db.js';
 import { AnalyzeError, RepoUrlError } from './lib/analyze.js';
-import { commitTagRows, commitTagsByHash, FILE_CATEGORIES, normalizeFileCategory, parseFileLabelInput, parseFilePath, parseTeamId, type FileCategory } from './lib/fileLabels.js';
+import { commitTagsByHash, FILE_CATEGORIES, normalizeFileCategory, parseFileLabelInput, parseFilePath, parseTeamId, type FileCategory } from './lib/fileLabels.js';
+import { indexedCommitPage, mirrorCommitPage, parseCommitPage } from './lib/commitHistory.js';
+import { lockTeamTags, refreshTagsForLabel } from './lib/commitTagStore.js';
 import { deleteStudent, editStudent, exportRosterCsv, importRosterCsv, mergeStudents } from './lib/roster.js';
 import { directoryPaths, filePaths, readRepositoryDefaultBranch, readRepositoryTree, RepositoryTreeError } from './lib/repositoryTree.js';
 import { countPullRequestsMerged, memberStats } from './lib/stats.js';
@@ -14,7 +16,7 @@ import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/c
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
 import { GithubAppError, installUrl } from './lib/githubApp.js';
 import { buildTeamAlerts, reconcileAlertRows } from './lib/alerts.js';
-import { readGitLog } from './lib/gitLog.js';
+import { readGitLog, type ParsedCommit } from './lib/gitLog.js';
 import { isBotAuthor } from './lib/ingest.js';
 import { readMirrorBranchTips, repositoryMirrorPath } from './lib/repositoryMirror.js';
 
@@ -35,39 +37,6 @@ async function commitsForTeam(teamID: number, models = db.orm.public) {
       .orderBy((commit) => commit.dateTime.desc())
       .all();
   return { students, commits };
-}
-
-async function replaceStoredCommitTags(
-  teamID: number,
-  commitHashes: string[],
-  tagsByHash: ReturnType<typeof commitTagsByHash>,
-) {
-  if (commitHashes.length === 0) return;
-
-  await db.transaction(async (tx) => {
-    await tx.execute(db.raw.sql`
-      SELECT "teamID" FROM public.repository WHERE "teamID" = ${teamID} FOR NO KEY UPDATE
-    `.affectedCount().build());
-    for (let start = 0; start < commitHashes.length; start += COMMIT_CHUNK_SIZE) {
-      const hashes = commitHashes.slice(start, start + COMMIT_CHUNK_SIZE);
-      await tx.orm.public.CommitTag.where((link) => link.commitHash.in(hashes)).deleteAndCount();
-    }
-
-    const tagIdByCategory = new Map<FileCategory, number>();
-    for (const tag of await tx.orm.public.Tag.all()) {
-      const category = normalizeFileCategory(tag.categoryName);
-      if (category) tagIdByCategory.set(category, tag.tagID);
-    }
-    for (const category of new Set([...tagsByHash.values()].flat())) {
-      if (!tagIdByCategory.has(category)) {
-        const tag = await tx.orm.public.Tag.create({ categoryName: category });
-        tagIdByCategory.set(category, tag.tagID);
-      }
-    }
-    for (const link of commitTagRows(tagsByHash, tagIdByCategory)) {
-      await tx.orm.public.CommitTag.upsert({ create: link, update: link });
-    }
-  });
 }
 
 // Newest first, with a commit count and last-commit time for the Home widgets.
@@ -335,9 +304,13 @@ app.put('/repositories/:teamId/file-labels', async (req, res) => {
       return;
     }
 
-    await db.orm.public.RepositoryFileLabel.upsert({
-      create: { teamID, ...input },
-      update: { category: input.category },
+    await db.transaction(async (tx) => {
+      await lockTeamTags(tx, teamID);
+      await tx.orm.public.RepositoryFileLabel.upsert({
+        create: { teamID, ...input },
+        update: { category: input.category },
+      });
+      await refreshTagsForLabel(tx, teamID, input.path, false);
     });
     res.json({ ...input, present: true });
   } catch (err) {
@@ -365,8 +338,11 @@ app.delete('/repositories/:teamId/file-labels', async (req, res) => {
       return;
     }
 
-    const labels = db.orm.public.RepositoryFileLabel.where({ teamID, path });
-    if (await labels.first()) await labels.delete();
+    await db.transaction(async (tx) => {
+      await lockTeamTags(tx, teamID);
+      await tx.orm.public.RepositoryFileLabel.where({ teamID, path }).deleteAndCount();
+      await refreshTagsForLabel(tx, teamID, path, false);
+    });
     res.status(204).end();
   } catch (err) {
     console.error(err);
@@ -395,9 +371,13 @@ app.put('/repositories/:teamId/directory-labels', async (req, res) => {
       return;
     }
 
-    await db.orm.public.RepositoryDirectoryLabel.upsert({
-      create: { teamID, ...input },
-      update: { category: input.category },
+    await db.transaction(async (tx) => {
+      await lockTeamTags(tx, teamID);
+      await tx.orm.public.RepositoryDirectoryLabel.upsert({
+        create: { teamID, ...input },
+        update: { category: input.category },
+      });
+      await refreshTagsForLabel(tx, teamID, input.path, true);
     });
     res.json({ ...input, present: true });
   } catch (err) {
@@ -425,8 +405,11 @@ app.delete('/repositories/:teamId/directory-labels', async (req, res) => {
       return;
     }
 
-    const labels = db.orm.public.RepositoryDirectoryLabel.where({ teamID, path });
-    if (await labels.first()) await labels.delete();
+    await db.transaction(async (tx) => {
+      await lockTeamTags(tx, teamID);
+      await tx.orm.public.RepositoryDirectoryLabel.where({ teamID, path }).deleteAndCount();
+      await refreshTagsForLabel(tx, teamID, path, true);
+    });
     res.status(204).end();
   } catch (err) {
     console.error(err);
@@ -446,10 +429,35 @@ async function commitsOnBranch(teamID: number, branchName: string) {
   );
 }
 
+function mirrorCommitRow(commit: ParsedCommit) {
+  return {
+    commitHash: commit.commitHash,
+    commitSubject: commit.subject,
+    commitBody: commit.body || null,
+    dateTime: new Date(commit.committedAtMs).toISOString(),
+    author: commit.author || null,
+    committer: commit.committer || null,
+    isMerge: Number(commit.parentHashes.length > 1),
+    refs: commit.refs || null,
+    studentID: null,
+  };
+}
+
+async function tagsForHistory(teamID: number, hashes: string[], mirrorChanges?: { commitHash: string; filePath: string }[]) {
+  if (!hashes.length) return new Map<string, FileCategory[]>();
+  const [labels, directoryLabels, fileChanges] = await Promise.all([
+    db.orm.public.RepositoryFileLabel.where({ teamID }).all(),
+    db.orm.public.RepositoryDirectoryLabel.where({ teamID }).all(),
+    mirrorChanges ?? fileChangesForCommits(hashes),
+  ]);
+  return commitTagsByHash(labels, directoryLabels, fileChanges);
+}
+
 // Optional teamId scopes the log. Branch ancestry and student filters are applied within that team.
 app.get('/commits', async (req, res) => {
   try {
     if (!req.query.teamId) {
+      if (req.query.page !== undefined) throw new RepositoryTreeError(400, 'Select a repository to page commits.');
       if (req.query.branch !== undefined) throw new RepositoryTreeError(400, 'Select a repository to load a branch.');
       res.json(await db.orm.public.Commit.orderBy((c) => c.dateTime.desc()).all());
       return;
@@ -461,46 +469,59 @@ app.get('/commits', async (req, res) => {
     if (!repo && req.query.branch !== undefined) throw new RepositoryTreeError(404, 'Repository not found.');
     const branch = repo ? await selectedBranch(repo, req.query.branch) : undefined;
     const studentID = req.query.studentId === undefined ? null : Number(req.query.studentId);
-    const { students, commits: indexedCommits } = branch?.indexed ? {
-      students: await db.orm.public.Student.where({ teamID }).all(),
-      commits: await commitsOnBranch(teamID, branch.tip.name),
-    } : await commitsForTeam(teamID);
+    if (req.query.page !== undefined) {
+      const page = parseCommitPage(req.query.page);
+      if (page === null) throw new RepositoryTreeError(400, 'Enter a positive page number.');
+      if (req.query.studentId !== undefined && parseTeamId(req.query.studentId) === null) {
+        throw new RepositoryTreeError(400, 'Enter a valid student ID.');
+      }
+
+      if (branch && !branch.indexed && repo) {
+        const students = await db.orm.public.Student.where({ teamID }).select('userID').all();
+        const studentIDs = students.map((student) => student.userID);
+        const studentHashes = studentID === null ? undefined : new Set(
+          studentIDs.includes(studentID)
+            ? (await db.orm.public.Commit.where({ studentID }).select('commitHash').all()).map((commit) => commit.commitHash)
+            : [],
+        );
+        const result = mirrorCommitPage(repositoryMirrorPath(repo.url), branch.tip.tipHash, page, studentHashes);
+        const hashes = result.rows.map((commit) => commit.commitHash);
+        const stored = hashes.length && studentIDs.length ? await db.orm.public.Commit
+          .where((commit) => commit.commitHash.in(hashes)).where((commit) => commit.studentID.in(studentIDs)).all() : [];
+        const storedByHash = new Map(stored.map((commit) => [commit.commitHash, commit]));
+        const tags = await tagsForHistory(teamID, hashes, result.rows.flatMap((commit) =>
+          commit.fileChanges.map(({ filePath }) => ({ commitHash: commit.commitHash, filePath })),
+        ));
+        res.json({
+          ...result,
+          rows: result.rows.map((commit) => ({
+            ...(storedByHash.get(commit.commitHash) ?? mirrorCommitRow(commit)),
+            tags: tags.get(commit.commitHash) ?? [],
+          })),
+        });
+        return;
+      }
+
+      const result = await indexedCommitPage(teamID, branch?.tip.name ?? null, studentID, page);
+      const tags = await tagsForHistory(teamID, result.rows.map((commit) => commit.commitHash));
+      res.json({ ...result, rows: result.rows.map((commit) => ({ ...commit, tags: tags.get(commit.commitHash) ?? [] })) });
+      return;
+    }
+    const indexedCommits = branch?.indexed ? await commitsOnBranch(teamID, branch.tip.name) : (await commitsForTeam(teamID)).commits;
     const mirrorHistory = branch && !branch.indexed && repo
       ? readGitLog(repositoryMirrorPath(repo.url), undefined, [branch.tip.tipHash])
         .filter((commit) => !isBotAuthor(commit.author, commit.authorEmail))
         .sort((a, b) => b.committedAtMs - a.committedAtMs || a.commitHash.localeCompare(b.commitHash))
       : null;
     const indexedByHash = new Map(mirrorHistory ? indexedCommits.map((commit) => [commit.commitHash, commit]) : []);
-    const history = mirrorHistory ? mirrorHistory.map((commit) => indexedByHash.get(commit.commitHash) ?? {
-      commitHash: commit.commitHash,
-      commitSubject: commit.subject,
-      commitBody: commit.body || null,
-      dateTime: new Date(commit.committedAtMs).toISOString(),
-      author: commit.author || null,
-      committer: commit.committer || null,
-      isMerge: Number(commit.parentHashes.length > 1),
-      refs: commit.refs || null,
-      studentID: null,
-    }) : indexedCommits;
-    const commits = history.filter((c) => studentID === null || c.studentID === studentID);
+    const history = mirrorHistory
+      ? mirrorHistory.map((commit) => indexedByHash.get(commit.commitHash) ?? mirrorCommitRow(commit))
+      : indexedCommits;
+    const commits = history.filter((commit) => studentID === null || commit.studentID === studentID);
     const commitHashes = commits.map((commit) => commit.commitHash);
-    const [labels, directoryLabels, fileChanges] = await Promise.all([
-      db.orm.public.RepositoryFileLabel.where({ teamID }).all(),
-      db.orm.public.RepositoryDirectoryLabel.where({ teamID }).all(),
-      mirrorHistory
-        ? mirrorHistory.flatMap(({ commitHash, fileChanges }) => fileChanges.map((change) => ({ ...change, commitHash })))
-        : fileChangesForCommits(commitHashes),
-    ]);
-    const tagsByHash = commitTagsByHash(labels, directoryLabels, fileChanges);
-    // Shared Git history can appear on multiple teams. Only the owning team updates global tag rows.
-    if (!mirrorHistory) {
-      const memberIds = new Set(students.map((student) => student.userID));
-      const ownedHashes = commits
-        .filter((commit) => commit.studentID !== null && memberIds.has(commit.studentID))
-        .map((commit) => commit.commitHash);
-      const ownedTags = new Map(ownedHashes.map((hash) => [hash, tagsByHash.get(hash) ?? []]));
-      await replaceStoredCommitTags(teamID, ownedHashes, ownedTags);
-    }
+    const tagsByHash = await tagsForHistory(teamID, commitHashes, mirrorHistory?.flatMap((commit) =>
+      commit.fileChanges.map(({ filePath }) => ({ commitHash: commit.commitHash, filePath })),
+    ));
     res.json(commits.map((commit) => ({ ...commit, tags: tagsByHash.get(commit.commitHash) ?? [] })));
   } catch (err) {
     sendError(res, err);

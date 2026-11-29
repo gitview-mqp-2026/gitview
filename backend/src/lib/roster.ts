@@ -2,6 +2,7 @@ import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 import { db } from '../prisma/db.js';
 import { CourseError } from './courses.js';
+import { lockTeamTags, refreshTransferredCommitTags } from './commitTagStore.js';
 
 export interface StudentEdit {
   name?: unknown;
@@ -95,8 +96,8 @@ export async function mergeStudents(courseID: number, keepID: number, mergeID: n
     throw new CourseError(400, 'Pick two different students to merge.');
   }
   // make sure both students are in the course
-  await studentInCourse(courseID, keepID);
-  await studentInCourse(courseID, mergeID);
+  const keepStudent = await studentInCourse(courseID, keepID);
+  const mergeStudent = await studentInCourse(courseID, mergeID);
 
   const [keep, merged] = await Promise.all([
     db.orm.public.User.where({ userID: keepID }).first(),
@@ -112,15 +113,26 @@ export async function mergeStudents(courseID: number, keepID: number, mergeID: n
   if (!keep.username && merged.username) fill.username = merged.username;
 
   // commits from merged student identities/aliases go to the kept student
-  const mergedTeamID = (await db.orm.public.Student.where({ userID: mergeID }).first())!.teamID;
+  const mergedTeamID = mergeStudent.teamID;
+  const keepTeamID = keepStudent.teamID;
   const identities = [`email:${merged.email.toLowerCase()}`];
   if (merged.username) {
     identities.push(`github:${merged.username.toLowerCase()}`);
   }
 
   await db.transaction(async (tx) => {
+    for (const teamID of [...new Set([mergedTeamID, keepTeamID])].sort((a, b) => a - b)) {
+      await lockTeamTags(tx, teamID);
+    }
+    const currentStudents = await tx.orm.public.Student.where((student) => student.userID.in([keepID, mergeID])).all();
+    if (currentStudents.find((student) => student.userID === keepID)?.teamID !== keepTeamID
+      || currentStudents.find((student) => student.userID === mergeID)?.teamID !== mergedTeamID) {
+      throw new CourseError(409, 'The roster changed. Reload it and review the merge.');
+    }
+    const transferred = mergedTeamID === keepTeamID ? []
+      : await tx.orm.public.Commit.where({ studentID: mergeID }).select('commitHash').all();
     // aliases the merged student already had go to the kept student
-    await tx.orm.public.StudentAlias.where({ userID: mergeID }).update({ userID: keepID });
+    await tx.orm.public.StudentAlias.where({ userID: mergeID }).updateAndCount({ userID: keepID });
     for (const identity of identities) {
       const existing = await tx.orm.public.StudentAlias.where({ teamID: mergedTeamID, identity }).first();
       if (existing) {
@@ -129,9 +141,10 @@ export async function mergeStudents(courseID: number, keepID: number, mergeID: n
         await tx.orm.public.StudentAlias.create({ teamID: mergedTeamID, identity, userID: keepID });
       }
     }
-    await tx.orm.public.Commit.where({ studentID: mergeID }).update({ studentID: keepID });
-    await tx.orm.public.Alert.where({ studentID: mergeID }).update({ studentID: keepID });
-    await tx.orm.public.Feedback.where({ authorID: mergeID }).update({ authorID: keepID });
+    await tx.orm.public.Commit.where({ studentID: mergeID }).updateAndCount({ studentID: keepID });
+    await refreshTransferredCommitTags(tx, keepTeamID, transferred.map((commit) => commit.commitHash));
+    await tx.orm.public.Alert.where({ studentID: mergeID }).updateAndCount({ studentID: keepID });
+    await tx.orm.public.Feedback.where({ authorID: mergeID }).updateAndCount({ authorID: keepID });
     if (Object.keys(fill).length > 0) {
       await tx.orm.public.User.where({ userID: keepID }).update(fill);
     }
@@ -322,6 +335,15 @@ export async function importRosterCsv(courseID: number, csv: unknown): Promise<I
 
   // apply the changes
   await db.transaction(async (tx) => {
+    const movedTeams = new Set<number>();
+    for (const row of rows) {
+      const previousTeam = row.userID === null ? undefined : courseStudents.get(row.userID)?.teamID;
+      if (previousTeam !== undefined && previousTeam !== row.teamID) {
+        movedTeams.add(previousTeam);
+        movedTeams.add(row.teamID);
+      }
+    }
+    for (const teamID of [...movedTeams].sort((a, b) => a - b)) await lockTeamTags(tx, teamID);
     for (const row of rows) {
       if (row.userID === null) {
         const user = await tx.orm.public.User.create({ email: row.email, name: row.name, username: row.username });
@@ -347,14 +369,18 @@ export async function importRosterCsv(courseID: number, csv: unknown): Promise<I
         });
       }
       if (teamChanged) {
+        const current = await tx.orm.public.Student.where({ userID: row.userID }).first();
+        if (current?.teamID !== student.teamID) throw new CourseError(409, `Row ${row.line}: the student's team changed. Reload the roster and review the import.`);
         await tx.orm.public.Student.where({ userID: row.userID }).update({ teamID: row.teamID });
+        const commits = await tx.orm.public.Commit.where({ studentID: row.userID }).select('commitHash').all();
+        await refreshTransferredCommitTags(tx, row.teamID, commits.map((commit) => commit.commitHash));
       }
 
       // rewrite aliases when they changed or the student moved teams (aliases are per team)
       const before = [...(aliasesByUser.get(row.userID) ?? [])].sort().join(';');
       const aliasesChanged = before !== [...row.aliases].sort().join(';');
       if (aliasesChanged || teamChanged) {
-        await tx.orm.public.StudentAlias.where({ userID: row.userID }).delete();
+        await tx.orm.public.StudentAlias.where({ userID: row.userID }).deleteAndCount();
         for (const identity of row.aliases) {
           await tx.orm.public.StudentAlias.create({ teamID: row.teamID, identity, userID: row.userID });
         }

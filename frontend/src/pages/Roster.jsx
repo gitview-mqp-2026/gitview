@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import NavBar from "../components/NavBar.jsx";
 import ContributionBadge, { contributionDescription } from "../components/ContributionBadge.jsx";
 import { rosterCrumbs } from "../utils/breadcrumbs.js";
 import "../App.css";
+import { requestJson } from "../utils/requestJson.js";
+import { rebaseRosterEdits, rosterOperations, studentFields, studentLabel } from "../utils/rosterEdits.js";
+
+const fields = { name: "Name", username: "GitHub username", email: "Email" };
 
 function Roster() {
     const { courseId } = useParams();
+    return <CourseRoster key={courseId} courseId={courseId} />;
+}
+
+function CourseRoster({ courseId }) {
     const [course, setCourse] = useState(null);
     const [roster, setRoster] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -20,6 +28,26 @@ function Roster() {
     const [removals, setRemovals] = useState({}); // pending removals (by userID)
     const [popupError, setPopupError] = useState(null);
     const [saving, setSaving] = useState(false);
+    const [recovery, setRecovery] = useState(null);
+    const [review, setReview] = useState([]);
+    const [saveNotice, setSaveNotice] = useState(null);
+    const dialog = useRef(null);
+    const title = useRef(null);
+    const editorTrigger = useRef(null);
+    const rosterRequest = useRef(null);
+    const lifetime = useRef(null);
+    const isEditing = Boolean(popup);
+
+    useLayoutEffect(() => {
+        if (!isEditing) return;
+        const modal = dialog.current;
+        const trigger = editorTrigger.current;
+        modal.showModal();
+        return () => {
+            modal.close();
+            (trigger?.isConnected ? trigger : title.current)?.focus();
+        };
+    }, [isEditing]);
 
     // csv export/import
     const [importing, setImporting] = useState(false);
@@ -27,44 +55,45 @@ function Roster() {
     const fileInput = useRef(null);
 
     const loadRoster = useCallback(async () => {
+        rosterRequest.current?.abort();
+        const controller = new AbortController();
+        rosterRequest.current = controller;
         try {
-            const [courseResponse, rosterResponse] = await Promise.all([
-                fetch(`/courses`),
-                fetch(`/courses/${courseId}/roster`)
-            ]);
-
-            if (!courseResponse.ok || !rosterResponse.ok) {
-                throw new Error("Failed to load course roster.");
-            }
-
-            const courses = await courseResponse.json();
-            const roster = await rosterResponse.json();
-
-            setCourse(courses.find((c) => String(c.courseID) === courseId) ?? null);
-            setRoster(roster);
+            const rows = await requestJson(`/courses/${courseId}/roster`, { signal: controller.signal });
+            if (controller.signal.aborted) return null;
+            setRoster(rows);
             setError(null);
-        } catch (error) {
-            setError(error.message);
+            return rows;
+        } catch (err) {
+            if (!controller.signal.aborted) setError(err.message);
+            return null;
         } finally {
-            setLoading(false);
+            if (!controller.signal.aborted) setLoading(false);
         }
     }, [courseId]);
 
     useEffect(() => {
-        loadRoster();
-    }, [loadRoster]);
+        const controller = new AbortController();
+        lifetime.current = controller;
+        requestJson("/courses", { signal: controller.signal })
+            .then((courses) => !controller.signal.aborted && setCourse(courses.find((row) => String(row.courseID) === courseId)))
+            .catch(() => {});
+        void loadRoster();
+        return () => {
+            controller.abort();
+            rosterRequest.current?.abort();
+        };
+    }, [courseId, loadRoster]);
 
-    function openTeamEditor(teamID, teamName, students) {
-        const initial = {};
-
-        for (const s of students) {
-            initial[s.userID] = { name: s.name ?? "", username: s.username ?? "", email: s.email ?? "" };
-        }
-        
-        setDrafts(initial);
+    function openTeamEditor(teamID, teamName, students, trigger) {
+        editorTrigger.current = trigger;
+        setDrafts(Object.fromEntries(students.map((student) => [student.userID, studentFields(student)])));
         setMerges({});
         setRemovals({});
         setPopupError(null);
+        setReview([]);
+        setRecovery(null);
+        setSaveNotice(null);
         setPopup({ teamID, teamName, students });
     }
 
@@ -103,84 +132,87 @@ function Roster() {
         setMerge(userID, null); // a removed student can't be merged
     }
 
-    async function send(url, method, body) {
-        const response = await fetch(url, {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: body === undefined ? undefined : JSON.stringify(body)
-        });
-        if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            throw new Error(data.error || "Something went wrong.");
-        }
+    async function restorePending(pending) {
+        const rows = await loadRoster();
+        if (!rows) return;
+        const students = rows.filter((student) => String(student.teamID || "unassigned") === popup.teamID);
+        const restored = rebaseRosterEdits(students, pending);
+        setPopup({ ...popup, students });
+        setDrafts(restored.drafts);
+        setMerges(restored.merges);
+        setRemovals(restored.removals);
+        setReview(restored.review);
+        setRecovery(null);
     }
 
     async function save(event) {
         event.preventDefault();
+        if (saving || recovery) return;
+        const pending = rosterOperations(popup.students, drafts, merges, removals);
+        const destructive = pending.filter((operation) => operation.kind !== "edit");
+        if (destructive.length && !window.confirm(
+            `Apply these roster changes?\n${destructive.map(({ kind, student, target }) =>
+                kind === "merge" ? `Merge ${studentLabel(student)} into ${studentLabel(target)}.`
+                    : `Permanently remove ${studentLabel(student)} and their commits, alerts, and feedback.`
+            ).join("\n")}`
+        )) return;
 
-        const removeIDs = Object.keys(removals);
-        if (removeIDs.length > 0) {
-            const count = removeIDs.length;
-            const ok = window.confirm(
-                `Permanently remove ${count} ${count === 1 ? "student" : "students"} and all of their commits, alerts and feedback? This can't be undone.`
-            );
-            if (!ok) return;
-        }
-
+        const { signal } = lifetime.current;
+        const base = `/courses/${courseId}/roster`;
+        const completed = [];
         setSaving(true);
         setPopupError(null);
-
+        setReview([]);
         try {
-            // edits first (skipping students that are about to be merged away or removed), then merges, then removals.
-            for (const s of popup.students) {
-                if (merges[s.userID] || removals[s.userID]) continue;
-
-                const d = drafts[s.userID];
-                const changed = d.name !== (s.name ?? "") || d.username !== (s.username ?? "") || d.email !== (s.email ?? "");
-
-                if (changed) {
-                    await send(`/courses/${courseId}/roster/${s.userID}`, "PATCH", d);
-                }
-            }
-
-            for (const [mergeUserID, keepUserID] of Object.entries(merges)) {
-                await send(`/courses/${courseId}/roster/merge`, "POST", {
-                    keepUserID,
-                    mergeUserID: Number(mergeUserID)
+            while (pending.length && !signal.aborted) {
+                const { kind, student, target, fields } = pending[0];
+                const path = kind === "merge" ? `${base}/merge` : `${base}/${student.userID}`;
+                const body = kind === "merge" ? { keepUserID: target.userID, mergeUserID: student.userID } : fields;
+                await requestJson(path, {
+                    method: kind === "merge" ? "POST" : kind === "remove" ? "DELETE" : "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: body && JSON.stringify(body),
+                    signal,
                 });
+                pending.shift();
+                const verb = kind === "edit" ? "Updated" : kind === "merge" ? "Merged" : "Removed";
+                completed.push(`${verb} ${studentLabel(student)}`);
             }
-
-            for (const removeUserID of removeIDs) {
-                await send(`/courses/${courseId}/roster/${removeUserID}`, "DELETE");
-            }
-
+            if (signal.aborted) return;
             setPopup(null);
+            if (completed.length) setSaveNotice((previous) => [previous, ...completed].filter(Boolean).join(" · "));
             await loadRoster();
         } catch (err) {
-            setPopupError(err.message);
-            await loadRoster();
+            if (signal.aborted) return;
+            setPopupError(`Save stopped at ${studentLabel(pending[0].student)}. ${err.message} Review the roster before saving again.`);
+            if (completed.length) setSaveNotice((previous) => [previous, ...completed].filter(Boolean).join(" · "));
+            setRecovery(pending);
+            await restorePending(pending);
         } finally {
-            setSaving(false);
+            if (!signal.aborted) setSaving(false);
         }
     }
 
     async function exportCsv() {
         setCsvMessage(null);
+        const { signal } = lifetime.current;
 
         try {
-            const response = await fetch(`/courses/${courseId}/roster/export`);
+            const response = await fetch(`/courses/${courseId}/roster/export`, { signal });
             if (!response.ok) {
                 throw new Error("Failed to export the roster.");
             }
 
-            const url = URL.createObjectURL(await response.blob());
+            const blob = await response.blob();
+            if (signal.aborted) return;
+            const url = URL.createObjectURL(blob);
             const link = document.createElement("a"); // temporary link for the download
             link.href = url;
-            link.download = `${course?.name ?? "course"}-roster.csv`; // default filename
+            link.download = `${course?.courseName ?? "course"}-roster.csv`; // default filename
             link.click();
             URL.revokeObjectURL(url);
         } catch (err) {
-            setCsvMessage({ error: true, text: err.message });
+            if (!signal.aborted) setCsvMessage({ error: true, text: err.message });
         }
     }
 
@@ -191,16 +223,16 @@ function Roster() {
 
         setImporting(true);
         setCsvMessage(null);
+        const { signal } = lifetime.current;
 
         try {
-            const response = await fetch(`/courses/${courseId}/roster/import`, {
+            const data = await requestJson(`/courses/${courseId}/roster/import`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ csv: await file.text() })
+                body: JSON.stringify({ csv: await file.text() }),
+                signal,
             });
-            
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error || "Failed to import the roster.");
+            if (signal.aborted) return;
 
             setCsvMessage({
                 error: false,
@@ -208,32 +240,25 @@ function Roster() {
             });
             await loadRoster();
         } catch (err) {
-            setCsvMessage({ error: true, text: err.message });
+            if (!signal.aborted) setCsvMessage({ error: true, text: err.message });
         } finally {
-            setImporting(false);
+            if (!signal.aborted) setImporting(false);
         }
     }
-    // group students by teamID
-    const groupedRoster = roster.reduce((teams, student) => {
-        const teamID = student.teamID || "unassigned";
-
-        if (!teams[teamID]) {
-            teams[teamID] = [];
+    const sortedTeams = useMemo(() => {
+        const groupedRoster = new Map();
+        for (const student of roster) {
+            const key = String(student.teamID || "unassigned");
+            if (!groupedRoster.has(key)) groupedRoster.set(key, []);
+            groupedRoster.get(key).push(student);
         }
+        return [...groupedRoster].sort(([a], [b]) => {
+            if (a === "unassigned") return 1;
+            if (b === "unassigned") return -1;
+            return a.localeCompare(b);
+        });
+    }, [roster]);
 
-        teams[teamID].push(student);
-        return teams;
-    }, {});
-
-    // sort teams by teamID, with unassigned students at the end
-    const sortedTeams = Object.entries(groupedRoster).sort(([a], [b]) => {
-        if (a === "unassigned") return 1;
-        if (b === "unassigned") return -1;
-
-        return a.localeCompare(b);
-    });
-
-    const label = (student) => student.name || student.username || student.email || `Student ${student.userID}`;
     const mergeTargets = new Set(Object.values(merges));
 
     return (
@@ -246,8 +271,7 @@ function Roster() {
                             <ArrowLeft size={15} aria-hidden="true" />
                             Back to course dashboard
                         </Link>
-                        <span className="section-kicker">Course roster</span>
-                        <h1>{course?.courseName ?? (loading ? "Loading course…" : "Course")}</h1>
+                        <h1 ref={title} tabIndex={-1}>{course ? `${course.courseName} roster` : "Course roster"}</h1>
                         <p>
                             {course && <>{course.courseTerm} · </>}
                             <span className="roster-count">
@@ -280,7 +304,8 @@ function Roster() {
                 </div>
 
                 {loading && <p className="roster-count" role="status">Loading roster…</p>}
-                {error && <p className="repo-error" role="alert">{error}</p>}
+                {error && <p className="repo-error" role="alert">{error} <button type="button" onClick={loadRoster}>Retry</button></p>}
+                {saveNotice && !popup && <p role="status">{saveNotice}</p>}
 
                 {!loading && !error && (
                     <div className="roster-teams">
@@ -294,7 +319,7 @@ function Roster() {
                                         <button
                                             type="button"
                                             className="repo-button"
-                                            onClick={() => openTeamEditor(teamID, teamName, students)}
+                                            onClick={(event) => openTeamEditor(teamID, teamName, students, event.currentTarget)}
                                         >
                                             Edit
                                         </button>
@@ -340,99 +365,97 @@ function Roster() {
             </div>
 
             {popup && (
-                <div className="roster-popup-backdrop" onClick={closePopup}>
-                    <form className="roster-popup roster-popup-wide" onClick={(e) => e.stopPropagation()} onSubmit={save}>
-                        <h2>Edit {popup.teamName}</h2>
-                        <p> Change student information, merge one student profile into another, or remove a student.</p>
+                <dialog ref={dialog} className="roster-popup" aria-labelledby="roster-edit-heading" onCancel={(event) => {
+                    event.preventDefault();
+                    closePopup();
+                }}>
+                    <form onSubmit={save} className="roster-editor">
+                        <h2 id="roster-edit-heading" tabIndex={-1} autoFocus>Edit {popup.teamName}</h2>
 
                         <div className="roster-popup-list">
-                            <table className="roster-edit-table">
-                                <thead>
-                                    <tr>
-                                        <th>Name</th>
-                                        <th>GitHub Username</th>
-                                        <th>Email</th>
-                                        <th>Merge Into</th>
-                                        <th>Remove</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {popup.students.map((s) => {
-                                        const mergedInto = merges[s.userID];
-                                        const removed = !!removals[s.userID];
-                                        const d = drafts[s.userID];
-                                        return (
-                                            <tr key={s.userID} className={mergedInto || removed ? "is-merged" : undefined}>
-                                                <td>
-                                                    <input
-                                                        value={d.name}
-                                                        disabled={!!mergedInto || removed}
-                                                        onChange={(e) => setField(s.userID, "name", e.target.value)}
-                                                    />
-                                                </td>
-                                                <td>
-                                                    <input
-                                                        value={d.username}
-                                                        disabled={!!mergedInto || removed}
-                                                        onChange={(e) => setField(s.userID, "username", e.target.value)}
-                                                    />
-                                                </td>
-                                                <td>
-                                                    <input
-                                                        type="email"
-                                                        required
-                                                        value={d.email}
-                                                        disabled={!!mergedInto || removed}
-                                                        onChange={(e) => setField(s.userID, "email", e.target.value)}
-                                                    />
-                                                </td>
-                                                <td>
-                                                    <select
-                                                        value={mergedInto ?? ""}
-                                                        disabled={mergeTargets.has(s.userID) || removed}
-                                                        onChange={(e) => setMerge(s.userID, e.target.value)}
-                                                    >
-                                                        <option value="">Don't merge</option>
-                                                        {popup.students
-                                                            .filter((o) => o.userID !== s.userID && !merges[o.userID] && !removals[o.userID])
-                                                            .map((o) => (
-                                                                <option key={o.userID} value={o.userID}>{label(o)}</option>
-                                                            ))}
-                                                    </select>
-                                                </td>
-                                                <td>
-                                                    <button
-                                                        type="button"
-                                                        className="roster-remove-button"
-                                                        disabled={mergeTargets.has(s.userID)}
-                                                        title={mergeTargets.has(s.userID) ? "Another student is being merged into this one" : undefined}
-                                                        onClick={() => toggleRemoval(s.userID)}
-                                                    >
-                                                        {removed ? "Undo" : "Remove"}
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                            {saveNotice && <p role="status">{saveNotice}</p>}
+                            {popupError && <p className="repo-error" role="alert">{popupError}</p>}
+                            {review.map((message, index) => <p key={index} role="status">{message}</p>)}
+                            {recovery && !saving && (
+                                <button type="button" onClick={async () => {
+                                    setSaving(true);
+                                    try { await restorePending(recovery); }
+                                    finally { setSaving(false); }
+                                }}>Retry loading roster</button>
+                            )}
+                            {popup.students.length === 0 && <p>No students remain on this team.</p>}
+                            {popup.students.length > 0 && (
+                                <table className="roster-edit-table">
+                                    <thead>
+                                        <tr>
+                                            {Object.values(fields).map((field) => <th key={field} scope="col">{field}</th>)}
+                                            <th scope="col">Merge into</th>
+                                            <th scope="col">Remove</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {popup.students.map((student) => {
+                                            const { userID } = student;
+                                            const mergedInto = merges[userID];
+                                            const removed = Boolean(removals[userID]);
+                                            const label = studentLabel(student);
+                                            return (
+                                                <tr key={userID} className={mergedInto || removed ? "is-merged" : undefined}>
+                                                    {Object.entries(fields).map(([key, field]) => (
+                                                        <td key={key}>
+                                                            {key === "name" && <strong className="roster-editor-student">{label}</strong>}
+                                                            <label>
+                                                                <span className="roster-editor-field">{field}</span>
+                                                                <input type={key === "email" ? "email" : "text"} value={drafts[userID][key]}
+                                                                    aria-label={`${field} for ${label}`}
+                                                                    required={key === "email" && Boolean(student.email)}
+                                                                    disabled={saving || !!recovery || !!mergedInto || removed}
+                                                                    onChange={(event) => setField(userID, key, event.target.value)} />
+                                                            </label>
+                                                        </td>
+                                                    ))}
+                                                    <td>
+                                                        <label>
+                                                            <span className="roster-editor-field">Merge into</span>
+                                                            <select value={mergedInto ?? ""} aria-label={`Merge ${label} into`}
+                                                                disabled={saving || !!recovery || mergeTargets.has(userID) || removed}
+                                                                onChange={(event) => setMerge(userID, event.target.value)}>
+                                                                <option value="">Don't merge</option>
+                                                                {popup.students.filter((other) => other.userID !== userID && !merges[other.userID] && !removals[other.userID])
+                                                                    .map((other) => <option key={other.userID} value={other.userID}>{studentLabel(other)}</option>)}
+                                                            </select>
+                                                        </label>
+                                                    </td>
+                                                    <td>
+                                                        <button type="button" className="roster-remove-button"
+                                                            aria-label={removed ? `Undo removal of ${label}` : `Remove ${label}`}
+                                                            disabled={saving || !!recovery || mergeTargets.has(userID)}
+                                                            onClick={() => toggleRemoval(userID)}>
+                                                            {removed ? "Undo" : "Remove"}
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            )}
                             {Object.keys(merges).length > 0 && (
-                                <p className="roster-merge-note">On save, merged students are removed and their commits move to the student they are merged into.</p>
+                                <p className="roster-merge-note">Merging moves commits to the kept profile and deletes the duplicate.</p>
                             )}
                             {Object.keys(removals).length > 0 && (
-                                <p className="roster-merge-note">On save, removed students are permanently deleted along with their commits, alerts and feedback. If their commits are still in the repository, the next sync may add them back.</p>
+                                <p className="roster-merge-note">Removal deletes commits, alerts, and feedback. Sync can re-add students whose commits are still in GitHub.</p>
                             )}
                         </div>
 
-                        {popupError && <p className="repo-error" role="alert">{popupError}</p>}
                         <div className="roster-popup-actions">
                             <button type="button" className="repo-button" onClick={closePopup} disabled={saving}>Cancel</button>
-                            <button type="submit" className="repo-button" disabled={saving}>
+                            <button type="submit" className="repo-button" disabled={saving || !!recovery}>
                                 {saving ? "Saving…" : "Save"}
                             </button>
                         </div>
                     </form>
-                </div>
+                </dialog>
             )}
         </div>
     );

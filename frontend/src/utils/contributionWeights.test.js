@@ -24,18 +24,18 @@ test("checkWeights allows saving only when valid, totaling 100, and changed", ()
 
     const edited = checkWeights(categories, typed("40", "40", "20"), saved);
     assert.equal(edited.canSave, true);
-    assert.equal(edited.message, "Adds up to 100%.");
+    assert.equal(edited.message, null);
 });
 
 test("checkWeights says how far off the total is, in both directions", () => {
     const short = checkWeights(categories, typed("40", "30", "20"), saved);
     assert.equal(short.total, 90);
     assert.equal(short.canSave, false);
-    assert.equal(short.message, "Adds up to 90%. Add 10% more to reach 100%.");
+    assert.equal(short.message, "Add 10% to reach 100%.");
 
     const over = checkWeights(categories, typed("60", "30", "20"), saved);
     assert.equal(over.total, 110);
-    assert.equal(over.message, "Adds up to 110%. Remove 10% to reach 100%.");
+    assert.equal(over.message, "Remove 10% to reach 100%.");
 });
 
 test("checkWeights flags each bad box and blocks saving, without throwing", () => {

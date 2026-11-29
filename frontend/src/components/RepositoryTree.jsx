@@ -1,3 +1,4 @@
+import CategoryBadge from "./CategoryBadge.jsx";
 import { useCallback, useState } from "react";
 import { inheritedDirectoryCategory } from "../utils/fileLabels.js";
 
@@ -80,7 +81,7 @@ function TreeNode({
                             {category ? `, categorized as ${category}` : ", uncategorized"}
                         </span>
                     </button>
-                    {category && <span className="file-category-badge" data-category={category}>{category}</span>}
+                    {category && <CategoryBadge category={category} />}
                 </div>
 
                 {active && (
@@ -116,7 +117,7 @@ function TreeNode({
             >
                 <summary>
                     <span>{node.name}</span>
-                    {category && <span className="file-category-badge" data-category={category}>{category}</span>}
+                    {category && <CategoryBadge category={category} />}
                     <span className="sr-only">
                         {category ? `, categorized as ${category}` : ", uncategorized"}
                     </span>

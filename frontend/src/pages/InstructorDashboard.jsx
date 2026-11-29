@@ -50,7 +50,7 @@ function InstructorDashboard() {
                         <button type="button" onClick={reload}>Retry</button>
                     </div>
                 )}
-                {result?.courses?.length === 0 && <p>No courses yet. Add a course to get started.</p>}
+                {result?.courses?.length === 0 && <p>No courses yet.</p>}
 
                 <div className="course-list">
                     {result?.courses?.map((course) => (

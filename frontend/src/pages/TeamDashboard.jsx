@@ -14,44 +14,34 @@ import TeamHeader from "../components/team/TeamHeader.jsx";
 import TeamOverview from "../components/team/TeamOverview.jsx";
 import { teamCrumbs } from "../utils/breadcrumbs.js";
 import { replaceFileLabel } from "../utils/fileLabels.js";
-
-const PAGE_SIZE = 10;
+import { requestJson } from "../utils/requestJson.js";
+import { useCommitPage } from "../utils/useCommitPage.js";
 
 const TABS = [
     { id: "overview", label: "Overview" },
     { id: "members", label: "Members" },
 ];
 
-async function getJson(path) {
-    const response = await fetch(path);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    return data;
-}
-
 function TeamDashboard() {
     const { teamId } = useParams();
-    const [commitLog, setCommitLog] = useState(null);
+    return <TeamContent key={teamId} teamId={teamId} />;
+}
+
+function TeamContent({ teamId }) {
     const [stats, setStats] = useState(null);
     const [course, setCourse] = useState(null);
-    const [page, setPage] = useState(1);
     const [searchParams, setSearchParams] = useSearchParams();
-    const [branchCatalog, setBranchCatalog] = useState(null);
-    const catalog = branchCatalog?.teamId === teamId ? branchCatalog : null;
+    const [catalog, setBranchCatalog] = useState(null);
     const requestedBranch = searchParams.get("branch");
     const branch = catalog?.branches.includes(requestedBranch) ? requestedBranch : catalog?.defaultBranch ?? "";
     const branchQuery = branch ? `?${new URLSearchParams({ branch })}` : "";
     const viewKey = JSON.stringify([teamId, branch]);
-    const commits = commitLog?.viewKey === viewKey ? commitLog.rows : [];
-    const commitsError = commitLog?.viewKey === viewKey ? commitLog.error : null;
-    const commitsLoading = commitLog?.viewKey !== viewKey;
     const activeTab = TABS.some((t) => t.id === searchParams.get("tab")) ? searchParams.get("tab") : "overview";
     const memberParam = Number(searchParams.get("member"));
     const expandedMemberId = Number.isInteger(memberParam) && memberParam > 0 ? memberParam : null;
     const [members, setMembers] = useState(null);
     const [membersError, setMembersError] = useState(null);
-    const [coverage, setCoverage] = useState(null);
-    const [coverageError, setCoverageError] = useState(null);
+    const [coverageResult, setCoverageResult] = useState(null);
     const [commitsVersion, setCommitsVersion] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -63,104 +53,75 @@ function TeamDashboard() {
     const [labelErrors, setLabelErrors] = useState(() => new Map());
     const [treePanelOpen, setTreePanelOpen] = useState(false);
     const treePanelToggle = useRef(null);
+    const categorySection = useRef(null);
+    const [nearCategories, setNearCategories] = useState(false);
+    const treeNeeded = treePanelOpen || (activeTab === "overview" && nearCategories);
+    const [focusedTab, setFocusedTab] = useState(null);
+    const tabButtons = useRef({});
+    const commitPage = useCommitPage({ teamId, branch, revision: commitsVersion, enabled: !!catalog && activeTab === "overview" });
 
     useEffect(() => {
-        let cancelled = false;
-        getJson(`/repositories/${teamId}/branches`)
-            .then((data) => !cancelled && setBranchCatalog({ ...data, teamId }))
-            .catch((err) => !cancelled && setBranchCatalog({ teamId, branches: [], error: err.message }));
-        return () => { cancelled = true; };
+        const controller = new AbortController();
+        requestJson("/repositories/" + teamId + "/branches", { signal: controller.signal })
+            .then((data) => !controller.signal.aborted && setBranchCatalog(data))
+            .catch((err) => !controller.signal.aborted && setBranchCatalog({ branches: [], error: err.message }));
+        return () => controller.abort();
     }, [teamId]);
 
     useEffect(() => {
-        if (!catalog) return undefined;
-        let cancelled = false;
-        const query = new URLSearchParams({ teamId });
-        if (branch) query.set("branch", branch);
-        getJson(`/commits?${query}`)
-            .then((rows) => !cancelled && setCommitLog({ viewKey, rows }))
-            .catch((err) => !cancelled && setCommitLog({ viewKey, rows: [], error: err.message }));
-        return () => { cancelled = true; };
-    }, [teamId, branch, catalog, viewKey, commitsVersion]);
-
-    useEffect(() => setPage(1), [viewKey]);
-
-    useEffect(() => {
-        setLoading(true);
-        setError(null);
-    }, [teamId]);
-
-    useEffect(() => {
-        let cancelled = false;
-        getJson(`/repositories/${teamId}/stats`)
-            .then((statRows) => {
-                if (cancelled) return;
-                setStats(statRows);
+        const controller = new AbortController();
+        requestJson("/repositories/" + teamId + "/stats", { signal: controller.signal })
+            .then((data) => {
+                if (controller.signal.aborted) return;
+                setStats(data);
                 setError(null);
             })
-            .catch((err) => !cancelled && setError(err.message))
-            .finally(() => !cancelled && setLoading(false));
-        return () => {
-            cancelled = true;
-        };
+            .catch((err) => !controller.signal.aborted && setError(err.message))
+            .finally(() => !controller.signal.aborted && setLoading(false));
+        return () => controller.abort();
     }, [teamId, commitsVersion]);
 
-    // The breadcrumb names the course; if that lookup fails the crumb still links there, it just reads "Course".
+    // A failed lookup still leaves a working breadcrumb link using the course ID.
+    const courseID = stats?.courseID;
     useEffect(() => {
-        if (!stats?.courseID) {
-            setCourse(null);
-            return undefined;
-        }
-        let cancelled = false;
-        getJson("/courses")
-            .then((rows) => !cancelled && setCourse(rows.find((row) => row.courseID === stats.courseID) ?? null))
-            .catch(() => !cancelled && setCourse(null));
-        return () => {
-            cancelled = true;
-        };
-    }, [stats?.courseID]);
+        if (!courseID) return;
+        const controller = new AbortController();
+        requestJson("/courses", { signal: controller.signal })
+            .then((rows) => !controller.signal.aborted && setCourse(rows.find((row) => row.courseID === courseID) ?? null))
+            .catch(() => {});
+        return () => controller.abort();
+    }, [courseID]);
 
     useEffect(() => {
-        setMembers(null);
-        setMembersError(null);
-    }, [teamId]);
-
-    // Contribution scores depend on file labels, so members are fetched again whenever labels change
-    // (commitsVersion). The list is not cleared first, so open cards stay put while scores refresh.
-    useEffect(() => {
-        let cancelled = false;
-        getJson(`/repositories/${teamId}/members`)
+        const controller = new AbortController();
+        requestJson("/repositories/" + teamId + "/members", { signal: controller.signal })
             .then((rows) => {
-                if (cancelled) return;
+                if (controller.signal.aborted) return;
                 setMembers(rows);
                 setMembersError(null);
             })
-            .catch((err) => !cancelled && setMembersError(err.message));
-        return () => {
-            cancelled = true;
-        };
+            .catch((err) => !controller.signal.aborted && setMembersError(err.message));
+        return () => controller.abort();
     }, [teamId, commitsVersion]);
 
+    const coverageRevision = coverageResult?.revision;
     useEffect(() => {
-        setCoverage(null);
-        setCoverageError(null);
-    }, [teamId]);
+        if (!treePanelOpen || coverageRevision === commitsVersion) return;
+        const controller = new AbortController();
+        requestJson("/repositories/" + teamId + "/label-coverage", { signal: controller.signal })
+            .then((data) => !controller.signal.aborted && setCoverageResult({ data, revision: commitsVersion }))
+            .catch((err) => !controller.signal.aborted && setCoverageResult((current) => ({ ...current, error: err.message })));
+        return () => controller.abort();
+    }, [teamId, treePanelOpen, commitsVersion, coverageRevision]);
 
-    // Label coverage changes whenever labels do, so it is fetched again on the same trigger as members. It is
-    // not cleared first, so the panel does not flicker while the new figure loads.
     useEffect(() => {
-        let cancelled = false;
-        getJson(`/repositories/${teamId}/label-coverage`)
-            .then((data) => {
-                if (cancelled) return;
-                setCoverage(data);
-                setCoverageError(null);
-            })
-            .catch((err) => !cancelled && setCoverageError(err.message));
-        return () => {
-            cancelled = true;
-        };
-    }, [teamId, commitsVersion]);
+        if (activeTab !== "overview" || nearCategories || !categorySection.current) return;
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) setNearCategories(true);
+        }, { rootMargin: "300px" });
+        observer.observe(categorySection.current);
+        return () => observer.disconnect();
+    }, [activeTab, nearCategories]);
 
     const showTab = (tab, userID) => setSearchParams((current) => {
         const next = new URLSearchParams(current);
@@ -171,7 +132,21 @@ function TeamDashboard() {
         return next;
     }, { replace: true });
 
-    const showMember = (userID) => showTab("members", userID);
+    const showMember = (userID) => {
+        setFocusedTab(null);
+        showTab("members", userID);
+    };
+
+    function moveTabFocus(event, index) {
+        const { key } = event;
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) return;
+        event.preventDefault();
+        const nextIndex = key === "Home" ? 0 : key === "End" ? TABS.length - 1
+            : (index + (key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+        const next = TABS[nextIndex].id;
+        setFocusedTab(next);
+        tabButtons.current[next].focus();
+    }
 
     const switchBranch = (name) => {
         setSearchParams((current) => {
@@ -195,23 +170,19 @@ function TeamDashboard() {
         return () => document.removeEventListener("keydown", closeOnEscape);
     }, [treePanelOpen]);
 
+    const loadedTreeKey = treeResult?.viewKey;
     useEffect(() => {
-        if (!catalog) return undefined;
-        let cancelled = false;
-        setLabelErrors(new Map());
-
-        getJson(`/repositories/${teamId}/tree${branchQuery}`)
+        if (!catalog || !treeNeeded || loadedTreeKey === viewKey) return;
+        const controller = new AbortController();
+        requestJson("/repositories/" + teamId + "/tree" + branchQuery, { signal: controller.signal })
             .then((data) => {
-                if (!cancelled) setTreeResult({ viewKey, tree: data });
+                if (controller.signal.aborted) return;
+                setLabelErrors(new Map());
+                setTreeResult({ viewKey, tree: data });
             })
-            .catch((err) => {
-                if (!cancelled) setTreeResult({ viewKey, tree: null, error: err.message });
-            });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [teamId, catalog, branchQuery, viewKey]);
+            .catch((err) => !controller.signal.aborted && setTreeResult({ viewKey, error: err.message }));
+        return () => controller.abort();
+    }, [teamId, catalog, branchQuery, viewKey, treeNeeded, loadedTreeKey]);
 
     const fileLabelsByPath = useMemo(
         () => new Map((tree?.labels ?? []).map((label) => [label.path, label.category])),
@@ -247,17 +218,15 @@ function TeamDashboard() {
         });
 
         try {
-            const response = category
-                ? await fetch(`/repositories/${teamId}/${endpoint}${branchQuery}`, {
+            const data = category
+                ? await requestJson(`/repositories/${teamId}/${endpoint}${branchQuery}`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ path, category }),
                 })
-                : await fetch(`/repositories/${teamId}/${endpoint}?${new URLSearchParams({ path })}`, {
+                : await requestJson(`/repositories/${teamId}/${endpoint}?${new URLSearchParams({ path })}`, {
                     method: "DELETE",
                 });
-            const data = response.status === 204 ? null : await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
             if (data) updateLabel(data);
             setCommitsVersion((v) => v + 1);
         } catch (err) {
@@ -271,11 +240,6 @@ function TeamDashboard() {
             });
         }
     };
-
-    const pageCount = Math.max(1, Math.ceil(commits.length / PAGE_SIZE));
-    const firstShown = (page - 1) * PAGE_SIZE + 1;
-    const lastShown = Math.min(page * PAGE_SIZE, commits.length);
-    const visibleCommits = commits.slice(firstShown - 1, lastShown);
 
     return (
         <>
@@ -306,8 +270,9 @@ function TeamDashboard() {
             </AppHeader>
 
             <ProjectStructurePanel
-                coverage={coverage}
-                coverageError={coverageError}
+                branch={branch}
+                coverage={coverageResult?.data}
+                coverageError={coverageResult?.error}
                 isOpen={treePanelOpen}
                 tree={tree}
                 treeLoading={treeLoading}
@@ -333,8 +298,10 @@ function TeamDashboard() {
                     savingLabels={savingPaths.size > 0}
                 />
 
-                <div className="team-tabs" role="tablist" aria-label="Team views">
-                    {TABS.map((tab) => (
+                <div className="team-tabs" role="tablist" aria-label="Team views" onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
+                }}>
+                    {TABS.map((tab, index) => (
                         <button
                             key={tab.id}
                             type="button"
@@ -343,15 +310,18 @@ function TeamDashboard() {
                             aria-selected={activeTab === tab.id}
                             aria-controls={`team-tabpanel-${tab.id}`}
                             className={`team-tab${activeTab === tab.id ? " is-active" : ""}`}
-                            onClick={() => showTab(tab.id)}
+                            ref={(button) => { tabButtons.current[tab.id] = button; }}
+                            tabIndex={(focusedTab ?? activeTab) === tab.id ? 0 : -1}
+                            onKeyDown={(event) => moveTabFocus(event, index)}
+                            onClick={() => { setFocusedTab(null); showTab(tab.id); }}
                         >
                             {tab.label}
                         </button>
                     ))}
                 </div>
 
-                {activeTab === "members" && (
-                    <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-members" aria-labelledby="team-tab-members">
+                <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-members" aria-labelledby="team-tab-members" hidden={activeTab !== "members"}>
+                    {activeTab === "members" && (
                         <MembersTab
                             teamId={teamId}
                             members={members}
@@ -361,11 +331,12 @@ function TeamDashboard() {
                             onExpandedChange={showMember}
                             commitsVersion={commitsVersion}
                         />
-                    </div>
-                )}
+                    )}
+                </div>
 
-                {activeTab === "overview" && (
-                    <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-overview" aria-labelledby="team-tab-overview">
+                <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-overview" aria-labelledby="team-tab-overview" hidden={activeTab !== "overview"}>
+                    {activeTab === "overview" && (<>
+
                         <TeamOverview
                             stats={stats}
                             loading={loading}
@@ -375,27 +346,21 @@ function TeamDashboard() {
                             onShowMember={showMember}
                         />
                         <CommitLog
-                            commits={commits}
-                            visibleCommits={visibleCommits}
-                            loading={commitsLoading}
-                            error={commitsError}
-                            page={page}
-                            pageCount={pageCount}
-                            firstShown={firstShown}
-                            lastShown={lastShown}
-                            onPrevious={() => setPage(page - 1)}
-                            onNext={() => setPage(page + 1)}
+                            {...commitPage}
+                            branch={branch}
+                            visibleCommits={commitPage.rows}
                         />
                         <ContributionCategories
+                            sectionRef={categorySection}
                             tree={tree}
                             treeError={treeError}
-                            treeLoading={treeLoading}
+                            treeLoading={treeNeeded && treeLoading}
                             savingPaths={savingPaths}
                             labelErrors={labelErrors}
                             onCategoryChange={saveCategory}
                         />
-                    </div>
-                )}
+                    </>)}
+                </div>
             </main>
         </>
     );

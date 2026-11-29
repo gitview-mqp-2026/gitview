@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import RepositoryTree from "../RepositoryTree.jsx";
 import LabelingCoverage from "./LabelingCoverage.jsx";
 import { X } from "lucide-react";
@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 function ProjectStructurePanel({
+    branch,
     coverage,
     coverageError,
     directoryLabelsByPath,
@@ -21,9 +22,13 @@ function ProjectStructurePanel({
 }) {
     const panelRef = useRef(null);
     const closeButtonRef = useRef(null);
+    const [hasOpened, setHasOpened] = useState(false);
 
     useEffect(() => {
-        if (isOpen) closeButtonRef.current?.focus();
+        if (isOpen) {
+            setHasOpened(true);
+            closeButtonRef.current?.focus();
+        }
     }, [isOpen]);
 
     const keepFocusInside = (event) => {
@@ -65,9 +70,9 @@ function ProjectStructurePanel({
             <div className="project-structure-panel-header">
                 <div>
                     <h2 id="project-structure-heading">Project structure</h2>
-                    {tree && (
-                        <code title={tree.commitHash}>
-                            {tree.branch} @ {tree.commitHash.slice(0, 7)}
+                    {(tree || branch) && (
+                        <code title={tree?.commitHash}>
+                            Branch: {tree?.branch ?? branch}{tree && ` @ ${tree.commitHash.slice(0, 7)}`}
                         </code>
                     )}
                 </div>
@@ -91,7 +96,7 @@ function ProjectStructurePanel({
                         Could not load project structure: {treeError}
                     </p>
                 )}
-                {tree && (
+                {tree && (isOpen || hasOpened) && (
                     <RepositoryTree
                         key={tree.commitHash}
                         nodes={tree.nodes}

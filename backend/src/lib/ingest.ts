@@ -2,6 +2,7 @@ import { Temporal } from 'temporal-polyfill';
 import { db } from '../prisma/db.js';
 import { getGithubUser } from './githubApp.js';
 import { readBranchCommitHashes, readGitLog, type readBranchTips } from './gitLog.js';
+import { lockTeamTags, refreshTeamCommitTags } from './commitTagStore.js';
 
 function usernameFromEmail(email: string): string | null {
   const match = email.trim().match(
@@ -313,6 +314,11 @@ export async function ingestRepo(opts: {
 
     // Commit and its file changes go in together so a failed run can't leave a commit without files.
     await db.transaction(async (tx) => {
+      const owner = await tx.orm.public.Student.where({ userID: studentID }).first();
+      if (!owner) throw new Error('Commit author disappeared during ingestion.');
+      await lockTeamTags(tx, owner.teamID);
+      const currentOwner = await tx.orm.public.Student.where({ userID: studentID }).first();
+      if (currentOwner?.teamID !== owner.teamID) throw new Error('Commit author changed teams during ingestion. Retry the ingest.');
       await tx.orm.public.Commit.create({
         commitHash: commit.commitHash,
         isMerge: commit.parentHashes.length > 1 ? 1 : 0,
@@ -333,6 +339,8 @@ export async function ingestRepo(opts: {
           deletions: fc.deletions,
         });
       }
+      await refreshTeamCommitTags(tx, owner.teamID, [commit.commitHash],
+        commit.fileChanges.map(({ filePath }) => ({ commitHash: commit.commitHash, filePath })));
     });
   }
 

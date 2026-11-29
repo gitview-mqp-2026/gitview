@@ -1,10 +1,12 @@
-import { ChevronLeft, ChevronRight, CircleAlert, GitCommitHorizontal } from "lucide-react";
+import { CircleAlert, GitCommitHorizontal } from "lucide-react";
+import CategoryBadge from "../CategoryBadge.jsx";
+import CommitPager from "../CommitPager.jsx";
 
 function CommitCategories({ tags }) {
     return (
-        <div className="commit-tag-summary" title="Derived from labeled files changed by this commit">
+        <div className="commit-tag-summary">
             {tags.map((tag) => (
-                <span className="file-category-badge" key={tag}>{tag}</span>
+                <CategoryBadge key={tag} category={tag} />
             ))}
             {tags.length === 0 && <span className="empty-category">None</span>}
         </div>
@@ -12,13 +14,14 @@ function CommitCategories({ tags }) {
 }
 
 function CommitLog({
-    commits,
+    branch,
+    total,
     error,
     firstShown,
     lastShown,
     loading,
-    onNext,
-    onPrevious,
+    setPage,
+    retry,
     page,
     pageCount,
     visibleCommits,
@@ -27,11 +30,10 @@ function CommitLog({
         <section className="significant-commits">
             <header className="section-heading">
                 <div>
-                    <span className="section-kicker">Repository history</span>
                     <h2>Commit log</h2>
-                    <p>Categories are derived from the labeled paths changed by each commit.</p>
+                    {branch && <p>Branch: {branch}</p>}
                 </div>
-                {!loading && !error && <span className="status-badge">{commits.length} total</span>}
+                {!loading && !error && <span className="status-badge">{total} total</span>}
             </header>
 
             {loading && (
@@ -44,12 +46,13 @@ function CommitLog({
                 <div className="section-state section-state-error" role="alert">
                     <CircleAlert size={20} aria-hidden="true" />
                     Could not load commits: {error}
+                    <button type="button" onClick={retry}>Retry</button>
                 </div>
             )}
 
             {!loading && !error && (
                 <>
-                    <div className="table-scroll commit-table-view" tabIndex={commits.length > 0 ? 0 : undefined}>
+                    <div className="table-scroll commit-table-view" tabIndex={total > 0 ? 0 : undefined}>
                         <table className="categories-table commit-table">
                             <thead>
                                 <tr>
@@ -61,7 +64,7 @@ function CommitLog({
                                 </tr>
                             </thead>
                             <tbody>
-                                {commits.length === 0 ? (
+                                {total === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="table-empty">No commits found for this branch.</td>
                                     </tr>
@@ -86,7 +89,7 @@ function CommitLog({
                         </table>
                     </div>
 
-                    {commits.length === 0 ? (
+                    {total === 0 ? (
                         <div className="commit-mobile-empty">No commits found for this branch.</div>
                     ) : (
                         <ol className="commit-mobile-list">
@@ -114,23 +117,10 @@ function CommitLog({
                         </ol>
                     )}
 
-                    {pageCount > 1 && (
-                        <nav className="pager" aria-label="Commit log pagination">
-                            <button type="button" onClick={onPrevious} disabled={page === 1}>
-                                <ChevronLeft size={16} aria-hidden="true" />
-                                Previous
-                            </button>
-                            <span>
-                                Page {page} of {pageCount} · {firstShown}–{lastShown} of {commits.length}
-                            </span>
-                            <button type="button" onClick={onNext} disabled={page === pageCount}>
-                                Next
-                                <ChevronRight size={16} aria-hidden="true" />
-                            </button>
-                        </nav>
-                    )}
                 </>
             )}
+            <CommitPager label="Commit log" page={page} pageCount={pageCount} firstShown={firstShown}
+                lastShown={lastShown} loading={loading} total={total} setPage={setPage} />
         </section>
     );
 }
