@@ -12,7 +12,7 @@ import { courseContribution, teamContribution, teamLabelCoverage } from './lib/t
 import { parseCourseId, parseWeightsInput } from './lib/courseWeights.js';
 import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/courseWeightsStore.js';
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
-import { GithubAppError, installUrl, installationToken, listOrganizationMembers } from './lib/githubApp.js';
+import { GithubAppError, installUrl } from './lib/githubApp.js';
 import { activeAlertRows, buildTeamAlerts, type TeamAlert } from './lib/alerts.js';
 
 const app = express();
@@ -644,38 +644,6 @@ app.delete('/courses/:courseId/contribution-weights', async (req, res) => {
       return;
     }
     res.json(await resetCourseWeights(courseID));
-  } catch (err) {
-    sendError(res, err);
-  }
-});
-
-// retrieves all members of a GitHub organization connected to a course
-app.get('/courses/:courseId/github-members', async (req, res) => {
-  try {
-    const courseID = Number(req.params.courseId);
-    const course = await db.orm.public.Course.where({ courseID }).first();
-
-    if (!course) {
-      res.status(404).json({ error: 'Course not found' });
-      return;
-    }
-
-    if (!course.githubOrg || !course.installationId) {
-      res.status(400).json({ error: 'Course is not connected to a GitHub organization.' });
-      return;
-    }
-
-    const token = await installationToken(course.installationId);
-    const members = await listOrganizationMembers(course.githubOrg, token);
-
-    console.log('GitHub roster debug:', {
-      organization: course.githubOrg,
-      installationId: course.installationId,
-      memberCount: members.length,
-      members,
-    });
-
-    res.json(members);
   } catch (err) {
     sendError(res, err);
   }
