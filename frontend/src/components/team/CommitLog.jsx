@@ -63,7 +63,7 @@ function CommitLog({
                             <tbody>
                                 {commits.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="table-empty">No commits found for this repository.</td>
+                                        <td colSpan={5} className="table-empty">No commits found for this branch.</td>
                                     </tr>
                                 ) : (
                                     visibleCommits.map((commit) => (
@@ -87,7 +87,7 @@ function CommitLog({
                     </div>
 
                     {commits.length === 0 ? (
-                        <div className="commit-mobile-empty">No commits found for this team.</div>
+                        <div className="commit-mobile-empty">No commits found for this branch.</div>
                     ) : (
                         <ol className="commit-mobile-list">
                             {visibleCommits.map((commit) => (

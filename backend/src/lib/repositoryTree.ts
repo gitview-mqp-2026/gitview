@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
+import type { readBranchTips } from './gitLog.js';
 import { repositoryMirrorPath } from './repositoryMirror.js';
 
 const run = promisify(execFile);
@@ -19,7 +20,7 @@ export interface RepositoryTree {
 }
 
 export class RepositoryTreeError extends Error {
-  constructor(public status: 409 | 413 | 422, message: string) {
+  constructor(public status: 400 | 404 | 409 | 413 | 422, message: string) {
     super(message);
   }
 }
@@ -98,30 +99,41 @@ async function git(gitDir: string, args: string[]): Promise<string> {
     if (error && typeof error === 'object' && Reflect.get(error, 'code') === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
       throw new RepositoryTreeError(413, 'Repository tree is too large to display.');
     }
-    throw new RepositoryTreeError(422, 'Could not read the repository default-branch tree.');
+    throw new RepositoryTreeError(422, 'Could not read the repository branch.');
   }
 }
 
-export async function readRepositoryTree(canonicalUrl: string): Promise<RepositoryTree> {
+type BranchTip = ReturnType<typeof readBranchTips>[number];
+
+async function defaultBranch(gitDir: string): Promise<string> {
+  const ref = await git(gitDir, ['symbolic-ref', 'HEAD']);
+  return ref.trimEnd().slice('refs/heads/'.length);
+}
+
+export async function readRepositoryDefaultBranch(canonicalUrl: string): Promise<string | null> {
+  const gitDir = repositoryMirrorPath(canonicalUrl);
+  return existsSync(gitDir) ? defaultBranch(gitDir) : null;
+}
+
+export async function readRepositoryTree(canonicalUrl: string, tip?: BranchTip): Promise<RepositoryTree> {
   const gitDir = repositoryMirrorPath(canonicalUrl);
   if (!existsSync(gitDir)) {
     throw new RepositoryTreeError(409, 'Repository tree is unavailable. Analyze the repository again.');
   }
 
-  return readRepositoryTreeFromMirror(gitDir);
+  return readRepositoryTreeFromMirror(gitDir, tip);
 }
 
-export async function readRepositoryTreeFromMirror(gitDir: string): Promise<RepositoryTree> {
-  const [branch, commitHash, rawTree] = await Promise.all([
-    git(gitDir, ['symbolic-ref', '--short', 'HEAD']),
+export async function readRepositoryTreeFromMirror(gitDir: string, tip?: BranchTip): Promise<RepositoryTree> {
+  const [branch, commitHash] = tip ? [tip.name, tip.tipHash] : await Promise.all([
+    defaultBranch(gitDir),
     git(gitDir, ['rev-parse', 'HEAD']),
-    git(gitDir, ['ls-tree', '-z', '-r', '-t', '--full-tree', 'HEAD']),
   ]);
 
   return {
-    branch: branch.trim(),
+    branch,
     commitHash: commitHash.trim(),
-    nodes: parseGitTree(rawTree),
+    nodes: parseGitTree(await git(gitDir, ['ls-tree', '-z', '-r', '-t', '--full-tree', commitHash.trim(), '--'])),
   };
 }
 

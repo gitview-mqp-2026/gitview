@@ -5,19 +5,24 @@ import { db } from './prisma/db.js';
 import { AnalyzeError, RepoUrlError } from './lib/analyze.js';
 import { commitTagRows, commitTagsByHash, FILE_CATEGORIES, normalizeFileCategory, parseFileLabelInput, parseFilePath, parseTeamId, type FileCategory } from './lib/fileLabels.js';
 import { deleteStudent, editStudent, exportRosterCsv, importRosterCsv, mergeStudents } from './lib/roster.js';
-import { directoryPaths, filePaths, readRepositoryTree, RepositoryTreeError } from './lib/repositoryTree.js';
+import { directoryPaths, filePaths, readRepositoryDefaultBranch, readRepositoryTree, RepositoryTreeError } from './lib/repositoryTree.js';
 import { countPullRequestsMerged, memberStats } from './lib/stats.js';
 import { contributionDetail, contributionSummary, coverageDetail } from './lib/contribution.js';
-import { courseContribution, teamContribution, teamLabelCoverage } from './lib/teamContribution.js';
+import { courseContribution, fileChangesForCommits, teamContribution, teamLabelCoverage } from './lib/teamContribution.js';
 import { parseCourseId, parseWeightsInput } from './lib/courseWeights.js';
 import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/courseWeightsStore.js';
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
 import { GithubAppError, installUrl } from './lib/githubApp.js';
 import { buildTeamAlerts, reconcileAlertRows } from './lib/alerts.js';
+import { readGitLog } from './lib/gitLog.js';
+import { isBotAuthor } from './lib/ingest.js';
+import { readMirrorBranchTips, repositoryMirrorPath } from './lib/repositoryMirror.js';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+const COMMIT_CHUNK_SIZE = 5000;
 
 // Commits written by a team's students, newest first.
 async function commitsForTeam(teamID: number, models = db.orm.public) {
@@ -33,17 +38,19 @@ async function commitsForTeam(teamID: number, models = db.orm.public) {
 }
 
 async function replaceStoredCommitTags(
+  teamID: number,
   commitHashes: string[],
   tagsByHash: ReturnType<typeof commitTagsByHash>,
 ) {
   if (commitHashes.length === 0) return;
 
   await db.transaction(async (tx) => {
-    const storedLinks = await tx.orm.public.CommitTag
-      .where((link) => link.commitHash.in(commitHashes))
-      .all();
-    for (const link of storedLinks) {
-      await tx.orm.public.CommitTag.where({ commitHash: link.commitHash, tagID: link.tagID }).delete();
+    await tx.execute(db.raw.sql`
+      SELECT "teamID" FROM public.repository WHERE "teamID" = ${teamID} FOR NO KEY UPDATE
+    `.affectedCount().build());
+    for (let start = 0; start < commitHashes.length; start += COMMIT_CHUNK_SIZE) {
+      const hashes = commitHashes.slice(start, start + COMMIT_CHUNK_SIZE);
+      await tx.orm.public.CommitTag.where((link) => link.commitHash.in(hashes)).deleteAndCount();
     }
 
     const tagIdByCategory = new Map<FileCategory, number>();
@@ -211,6 +218,37 @@ app.get('/repositories/:teamId/members', async (req, res) => {
   }
 });
 
+async function repositoryBranchTips({ teamID, url }: { teamID: number; url: string }) {
+  const stored = await db.orm.public.RepositoryBranch.where({ teamID }).all();
+  const indexed = stored.length > 0;
+  return { indexed, tips: indexed ? stored : readMirrorBranchTips(url) };
+}
+
+async function selectedBranch(repo: Parameters<typeof repositoryBranchTips>[0], input: unknown) {
+  if (input === undefined) return undefined;
+  if (typeof input !== 'string' || !input) throw new RepositoryTreeError(400, 'Select a branch by name.');
+  const { indexed, tips } = await repositoryBranchTips(repo);
+  const tip = tips.find((branch) => branch.name === input);
+  if (!tip) throw new RepositoryTreeError(404, 'Branch not found. Analyze the repository again to refresh its branches.');
+  return { indexed, tip };
+}
+
+app.get('/repositories/:teamId/branches', async (req, res) => {
+  try {
+    const teamID = parseTeamId(req.params.teamId);
+    if (teamID === null) throw new RepositoryTreeError(400, 'Invalid repository id.');
+    const repo = await db.orm.public.Repository.where({ teamID }).first();
+    if (!repo) throw new RepositoryTreeError(404, 'Repository not found.');
+
+    const { indexed, tips } = await repositoryBranchTips(repo);
+    const branches = tips.map((branch) => branch.name).sort((a, b) => a.localeCompare(b));
+    const defaultBranch = branches.length > 0 ? await readRepositoryDefaultBranch(repo.url) : null;
+    res.json({ indexed, branches, defaultBranch: branches.find((branch) => branch === defaultBranch) ?? branches[0] ?? null });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 app.get('/repositories/:teamId/tree', async (req, res) => {
   try {
     const teamID = parseTeamId(req.params.teamId);
@@ -226,7 +264,7 @@ app.get('/repositories/:teamId/tree', async (req, res) => {
     }
 
     const [tree, labels, directoryLabels] = await Promise.all([
-      readRepositoryTree(repo.url),
+      selectedBranch(repo, req.query.branch).then((branch) => readRepositoryTree(repo.url, branch?.tip)),
       db.orm.public.RepositoryFileLabel.where({ teamID }).all(),
       db.orm.public.RepositoryDirectoryLabel.where({ teamID }).all(),
     ]);
@@ -291,9 +329,9 @@ app.put('/repositories/:teamId/file-labels', async (req, res) => {
       return;
     }
 
-    const tree = await readRepositoryTree(repo.url);
+    const tree = await readRepositoryTree(repo.url, (await selectedBranch(repo, req.query.branch))?.tip);
     if (!filePaths(tree.nodes).has(input.path)) {
-      res.status(404).json({ error: 'File not found on the repository default branch.' });
+      res.status(404).json({ error: 'File not found on the selected branch.' });
       return;
     }
 
@@ -351,9 +389,9 @@ app.put('/repositories/:teamId/directory-labels', async (req, res) => {
       return;
     }
 
-    const tree = await readRepositoryTree(repo.url);
+    const tree = await readRepositoryTree(repo.url, (await selectedBranch(repo, req.query.branch))?.tip);
     if (!directoryPaths(tree.nodes).has(input.path)) {
-      res.status(404).json({ error: 'Directory not found on the repository default branch.' });
+      res.status(404).json({ error: 'Directory not found on the selected branch.' });
       return;
     }
 
@@ -396,30 +434,76 @@ app.delete('/repositories/:teamId/directory-labels', async (req, res) => {
   }
 });
 
-// Optional ?teamId= narrows to commits written by that team's students; ?studentId= (with teamId) to one student.
+async function commitsOnBranch(teamID: number, branchName: string) {
+  const memberships = await db.orm.public.CommitBranch.where({ teamID, branchName }).select('commitHash').all();
+  const commits: Awaited<ReturnType<typeof commitsForTeam>>['commits'] = [];
+  for (let start = 0; start < memberships.length; start += COMMIT_CHUNK_SIZE) {
+    const hashes = memberships.slice(start, start + COMMIT_CHUNK_SIZE).map((row) => row.commitHash);
+    commits.push(...await db.orm.public.Commit.where((commit) => commit.commitHash.in(hashes)).all());
+  }
+  return commits.sort((a, b) =>
+    b.dateTime.epochMilliseconds - a.dateTime.epochMilliseconds || a.commitHash.localeCompare(b.commitHash),
+  );
+}
+
+// Optional teamId scopes the log. Branch ancestry and student filters are applied within that team.
 app.get('/commits', async (req, res) => {
   try {
     if (!req.query.teamId) {
+      if (req.query.branch !== undefined) throw new RepositoryTreeError(400, 'Select a repository to load a branch.');
       res.json(await db.orm.public.Commit.orderBy((c) => c.dateTime.desc()).all());
       return;
     }
 
-    const teamID = Number(req.query.teamId);
+    const teamID = parseTeamId(req.query.teamId);
+    if (teamID === null) throw new RepositoryTreeError(400, 'Invalid repository id.');
+    const repo = req.query.branch === undefined ? null : await db.orm.public.Repository.where({ teamID }).first();
+    if (!repo && req.query.branch !== undefined) throw new RepositoryTreeError(404, 'Repository not found.');
+    const branch = repo ? await selectedBranch(repo, req.query.branch) : undefined;
     const studentID = req.query.studentId === undefined ? null : Number(req.query.studentId);
-    const commits = (await commitsForTeam(teamID)).commits.filter((c) => studentID === null || c.studentID === studentID);
-    const commitHashes = new Set(commits.map((commit) => commit.commitHash));
+    const { students, commits: indexedCommits } = branch?.indexed ? {
+      students: await db.orm.public.Student.where({ teamID }).all(),
+      commits: await commitsOnBranch(teamID, branch.tip.name),
+    } : await commitsForTeam(teamID);
+    const mirrorHistory = branch && !branch.indexed && repo
+      ? readGitLog(repositoryMirrorPath(repo.url), undefined, [branch.tip.tipHash])
+        .filter((commit) => !isBotAuthor(commit.author, commit.authorEmail))
+        .sort((a, b) => b.committedAtMs - a.committedAtMs || a.commitHash.localeCompare(b.commitHash))
+      : null;
+    const indexedByHash = new Map(mirrorHistory ? indexedCommits.map((commit) => [commit.commitHash, commit]) : []);
+    const history = mirrorHistory ? mirrorHistory.map((commit) => indexedByHash.get(commit.commitHash) ?? {
+      commitHash: commit.commitHash,
+      commitSubject: commit.subject,
+      commitBody: commit.body || null,
+      dateTime: new Date(commit.committedAtMs).toISOString(),
+      author: commit.author || null,
+      committer: commit.committer || null,
+      isMerge: Number(commit.parentHashes.length > 1),
+      refs: commit.refs || null,
+      studentID: null,
+    }) : indexedCommits;
+    const commits = history.filter((c) => studentID === null || c.studentID === studentID);
+    const commitHashes = commits.map((commit) => commit.commitHash);
     const [labels, directoryLabels, fileChanges] = await Promise.all([
       db.orm.public.RepositoryFileLabel.where({ teamID }).all(),
       db.orm.public.RepositoryDirectoryLabel.where({ teamID }).all(),
-      commitHashes.size === 0
-        ? Promise.resolve([])
-        : db.orm.public.FileChange.where((change) => change.commitHash.in([...commitHashes])).all(),
+      mirrorHistory
+        ? mirrorHistory.flatMap(({ commitHash, fileChanges }) => fileChanges.map((change) => ({ ...change, commitHash })))
+        : fileChangesForCommits(commitHashes),
     ]);
     const tagsByHash = commitTagsByHash(labels, directoryLabels, fileChanges);
-    await replaceStoredCommitTags([...commitHashes], tagsByHash);
+    // Shared Git history can appear on multiple teams. Only the owning team updates global tag rows.
+    if (!mirrorHistory) {
+      const memberIds = new Set(students.map((student) => student.userID));
+      const ownedHashes = commits
+        .filter((commit) => commit.studentID !== null && memberIds.has(commit.studentID))
+        .map((commit) => commit.commitHash);
+      const ownedTags = new Map(ownedHashes.map((hash) => [hash, tagsByHash.get(hash) ?? []]));
+      await replaceStoredCommitTags(teamID, ownedHashes, ownedTags);
+    }
     res.json(commits.map((commit) => ({ ...commit, tags: tagsByHash.get(commit.commitHash) ?? [] })));
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    sendError(res, err);
   }
 });
 
@@ -433,7 +517,8 @@ app.get('/commits/:hash/files', async (req, res) => {
 
 // Maps the errors the course/GitHub code throws onto HTTP statuses; anything else is a 500.
 function sendError(res: express.Response, err: unknown) {
-  if (err instanceof CourseError || err instanceof GithubAppError || err instanceof AnalyzeError || err instanceof RepoUrlError) {
+  if (err instanceof CourseError || err instanceof GithubAppError || err instanceof AnalyzeError
+    || err instanceof RepoUrlError || err instanceof RepositoryTreeError) {
     res.status('status' in err ? err.status : 400).json({ error: err.message });
     return;
   }

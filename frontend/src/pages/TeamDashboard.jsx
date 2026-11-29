@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "../App.css";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { PanelLeftOpen } from "lucide-react";
 import AppHeader from "../components/AppHeader.jsx";
 import Breadcrumbs from "../components/Breadcrumbs.jsx";
@@ -31,11 +31,20 @@ async function getJson(path) {
 
 function TeamDashboard() {
     const { teamId } = useParams();
-    const [commits, setCommits] = useState([]);
+    const [commitLog, setCommitLog] = useState(null);
     const [stats, setStats] = useState(null);
     const [course, setCourse] = useState(null);
     const [page, setPage] = useState(1);
     const [searchParams, setSearchParams] = useSearchParams();
+    const [branchCatalog, setBranchCatalog] = useState(null);
+    const catalog = branchCatalog?.teamId === teamId ? branchCatalog : null;
+    const requestedBranch = searchParams.get("branch");
+    const branch = catalog?.branches.includes(requestedBranch) ? requestedBranch : catalog?.defaultBranch ?? "";
+    const branchQuery = branch ? `?${new URLSearchParams({ branch })}` : "";
+    const viewKey = JSON.stringify([teamId, branch]);
+    const commits = commitLog?.viewKey === viewKey ? commitLog.rows : [];
+    const commitsError = commitLog?.viewKey === viewKey ? commitLog.error : null;
+    const commitsLoading = commitLog?.viewKey !== viewKey;
     const activeTab = TABS.some((t) => t.id === searchParams.get("tab")) ? searchParams.get("tab") : "overview";
     const memberParam = Number(searchParams.get("member"));
     const expandedMemberId = Number.isInteger(memberParam) && memberParam > 0 ? memberParam : null;
@@ -46,29 +55,46 @@ function TeamDashboard() {
     const [commitsVersion, setCommitsVersion] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [tree, setTree] = useState(null);
-    const [treeLoading, setTreeLoading] = useState(true);
-    const [treeError, setTreeError] = useState(null);
+    const [treeResult, setTreeResult] = useState(null);
+    const tree = treeResult?.viewKey === viewKey ? treeResult.tree : null;
+    const treeError = treeResult?.viewKey === viewKey ? treeResult.error : null;
+    const treeLoading = treeResult?.viewKey !== viewKey;
     const [savingPaths, setSavingPaths] = useState(() => new Set());
     const [labelErrors, setLabelErrors] = useState(() => new Map());
     const [treePanelOpen, setTreePanelOpen] = useState(false);
     const treePanelToggle = useRef(null);
 
     useEffect(() => {
+        let cancelled = false;
+        getJson(`/repositories/${teamId}/branches`)
+            .then((data) => !cancelled && setBranchCatalog({ ...data, teamId }))
+            .catch((err) => !cancelled && setBranchCatalog({ teamId, branches: [], error: err.message }));
+        return () => { cancelled = true; };
+    }, [teamId]);
+
+    useEffect(() => {
+        if (!catalog) return undefined;
+        let cancelled = false;
+        const query = new URLSearchParams({ teamId });
+        if (branch) query.set("branch", branch);
+        getJson(`/commits?${query}`)
+            .then((rows) => !cancelled && setCommitLog({ viewKey, rows }))
+            .catch((err) => !cancelled && setCommitLog({ viewKey, rows: [], error: err.message }));
+        return () => { cancelled = true; };
+    }, [teamId, branch, catalog, viewKey, commitsVersion]);
+
+    useEffect(() => setPage(1), [viewKey]);
+
+    useEffect(() => {
         setLoading(true);
         setError(null);
-        setPage(1);
     }, [teamId]);
 
     useEffect(() => {
         let cancelled = false;
-        Promise.all([
-            getJson(`/commits?teamId=${teamId}`),
-            getJson(`/repositories/${teamId}/stats`),
-        ])
-            .then(([commitRows, statRows]) => {
+        getJson(`/repositories/${teamId}/stats`)
+            .then((statRows) => {
                 if (cancelled) return;
-                setCommits(commitRows);
                 setStats(statRows);
                 setError(null);
             })
@@ -136,10 +162,25 @@ function TeamDashboard() {
         };
     }, [teamId, commitsVersion]);
 
-    const showMember = (userID) => setSearchParams(
-        userID ? { tab: "members", member: String(userID) } : { tab: "members" },
-        { replace: true },
-    );
+    const showTab = (tab, userID) => setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        if (tab === "overview") next.delete("tab");
+        else next.set("tab", tab);
+        if (userID) next.set("member", String(userID));
+        else next.delete("member");
+        return next;
+    }, { replace: true });
+
+    const showMember = (userID) => showTab("members", userID);
+
+    const switchBranch = (name) => {
+        setSearchParams((current) => {
+            const next = new URLSearchParams(current);
+            if (name === catalog.defaultBranch) next.delete("branch");
+            else next.set("branch", name);
+            return next;
+        });
+    };
 
     useEffect(() => {
         if (!treePanelOpen) return undefined;
@@ -155,28 +196,22 @@ function TeamDashboard() {
     }, [treePanelOpen]);
 
     useEffect(() => {
+        if (!catalog) return undefined;
         let cancelled = false;
-        setTree(null);
-        setTreeLoading(true);
-        setTreeError(null);
-        setSavingPaths(new Set());
         setLabelErrors(new Map());
 
-        getJson(`/repositories/${teamId}/tree`)
+        getJson(`/repositories/${teamId}/tree${branchQuery}`)
             .then((data) => {
-                if (!cancelled) setTree(data);
+                if (!cancelled) setTreeResult({ viewKey, tree: data });
             })
             .catch((err) => {
-                if (!cancelled) setTreeError(err.message);
-            })
-            .finally(() => {
-                if (!cancelled) setTreeLoading(false);
+                if (!cancelled) setTreeResult({ viewKey, tree: null, error: err.message });
             });
 
         return () => {
             cancelled = true;
         };
-    }, [teamId]);
+    }, [teamId, catalog, branchQuery, viewKey]);
 
     const fileLabelsByPath = useMemo(
         () => new Map((tree?.labels ?? []).map((label) => [label.path, label.category])),
@@ -193,11 +228,17 @@ function TeamDashboard() {
         const labelsKey = labelType === "directory" ? "directoryLabels" : "labels";
         const endpoint = labelType === "directory" ? "directory-labels" : "file-labels";
         const previousLabel = (tree[labelsKey] ?? []).find((label) => label.path === path) ?? null;
-        const optimisticLabel = category ? { path, category, present: true } : null;
-        setTree((current) => current && ({
-            ...current,
-            [labelsKey]: replaceFileLabel(current[labelsKey] ?? [], path, optimisticLabel),
-        }));
+        const updateLabel = (label) => setTreeResult((current) => {
+            if (current?.viewKey !== viewKey || !current.tree) return current;
+            return {
+                ...current,
+                tree: {
+                    ...current.tree,
+                    [labelsKey]: replaceFileLabel(current.tree[labelsKey] ?? [], path, label),
+                },
+            };
+        });
+        updateLabel(category ? { path, category, present: true } : null);
         setSavingPaths((current) => new Set(current).add(path));
         setLabelErrors((current) => {
             const next = new Map(current);
@@ -207,7 +248,7 @@ function TeamDashboard() {
 
         try {
             const response = category
-                ? await fetch(`/repositories/${teamId}/${endpoint}`, {
+                ? await fetch(`/repositories/${teamId}/${endpoint}${branchQuery}`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ path, category }),
@@ -217,18 +258,10 @@ function TeamDashboard() {
                 });
             const data = response.status === 204 ? null : await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
-            if (data) {
-                setTree((current) => current && ({
-                    ...current,
-                    [labelsKey]: replaceFileLabel(current[labelsKey] ?? [], path, data),
-                }));
-            }
+            if (data) updateLabel(data);
             setCommitsVersion((v) => v + 1);
         } catch (err) {
-            setTree((current) => current && ({
-                ...current,
-                [labelsKey]: replaceFileLabel(current[labelsKey] ?? [], path, previousLabel),
-            }));
+            updateLabel(previousLabel);
             setLabelErrors((current) => new Map(current).set(path, err.message));
         } finally {
             setSavingPaths((current) => {
@@ -291,7 +324,14 @@ function TeamDashboard() {
             />
 
             <main id="main-content" className="team-page">
-                <TeamHeader stats={stats} loading={loading} />
+                <TeamHeader
+                    stats={stats}
+                    loading={loading}
+                    catalog={catalog}
+                    branch={branch}
+                    onBranchChange={switchBranch}
+                    savingLabels={savingPaths.size > 0}
+                />
 
                 <div className="team-tabs" role="tablist" aria-label="Team views">
                     {TABS.map((tab) => (
@@ -303,7 +343,7 @@ function TeamDashboard() {
                             aria-selected={activeTab === tab.id}
                             aria-controls={`team-tabpanel-${tab.id}`}
                             className={`team-tab${activeTab === tab.id ? " is-active" : ""}`}
-                            onClick={() => setSearchParams(tab.id === "overview" ? {} : { tab: tab.id }, { replace: true })}
+                            onClick={() => showTab(tab.id)}
                         >
                             {tab.label}
                         </button>
@@ -337,8 +377,8 @@ function TeamDashboard() {
                         <CommitLog
                             commits={commits}
                             visibleCommits={visibleCommits}
-                            loading={loading}
-                            error={error}
+                            loading={commitsLoading}
+                            error={commitsError}
                             page={page}
                             pageCount={pageCount}
                             firstShown={firstShown}

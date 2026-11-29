@@ -228,6 +228,88 @@
     font-weight: 650;
 }
 
+.team-branch-picker {
+    --branch-option-height: 2.75rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    min-width: 0;
+    max-width: min(100%, 22rem);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+}
+
+.team-branch-control {
+    position: relative;
+}
+
+.team-branch-trigger,
+.team-branch-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    padding: 0 var(--space-3);
+    color: var(--foreground);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+}
+
+.team-branch-trigger {
+    min-height: 44px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--muted);
+}
+
+.team-branch-trigger:enabled,
+.team-branch-option {
+    cursor: pointer;
+}
+
+.team-branch-control button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.team-branch-control svg {
+    flex: none;
+}
+
+.team-branch-options {
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    inset-inline: 0;
+    z-index: 10;
+    max-height: min(calc(8 * var(--branch-option-height) + 2px), 50dvh);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--popover);
+    box-shadow: var(--shadow-md);
+}
+
+.team-branch-option {
+    height: var(--branch-option-height);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.team-branch-option:hover,
+.team-branch-option:focus-visible,
+.team-branch-option[aria-selected="true"] {
+    background: var(--muted);
+}
+
+.team-branch-option:focus-visible {
+    outline-offset: -2px;
+}
+
 .status-badge {
     display: inline-flex;
     align-items: center;
@@ -658,9 +740,11 @@
 
 .project-structure-panel-header code {
     color: var(--muted-foreground);
+    overflow-wrap: anywhere;
 }
 
 .project-structure-panel-close {
+    flex: none;
     width: 34px;
     height: 34px;
     padding: 0;

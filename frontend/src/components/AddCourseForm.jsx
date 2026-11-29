@@ -1,18 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import "./AddCourseForm.css";
+import { requestJson } from "../utils/requestJson.js";
 
 async function post(path, body) {
-    const response = await fetch(path, {
+    return requestJson(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: body ? JSON.stringify(body) : undefined,
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw new Error(data.error || `Request failed (HTTP ${response.status})`);
-    }
-    return data;
 }
 
 function AddCourseForm({ onClose, onAddCourse }) {
@@ -22,12 +18,24 @@ function AddCourseForm({ onClose, onAddCourse }) {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
     const [installUrl, setInstallUrl] = useState(null);
+    const dialog = useRef(null);
+
+    useLayoutEffect(() => {
+        const modal = dialog.current;
+        const trigger = document.activeElement;
+        modal.showModal();
+        return () => {
+            modal.close();
+            trigger?.focus();
+        };
+    }, []);
 
     useEffect(() => {
-        fetch("/github-app")
-            .then((r) => (r.ok ? r.json() : {}))
+        const controller = new AbortController();
+        requestJson("/github-app", { signal: controller.signal })
             .then((data) => setInstallUrl(data.installUrl ?? null))
-            .catch(() => setInstallUrl(null));
+            .catch(() => {});
+        return () => controller.abort();
     }, []);
 
     const handleSubmit = async (e) => {
@@ -55,14 +63,13 @@ function AddCourseForm({ onClose, onAddCourse }) {
     }
 
     return (
-        <div onClick={onClose} className="popup-overlay">
-            <div 
-                className="add-course-popup" 
-                onClick={(e) => e.stopPropagation()}
-            >
+        <dialog ref={dialog} className="add-course-popup" aria-labelledby="add-course-heading" onCancel={(event) => {
+            event.preventDefault();
+            if (!saving) onClose();
+        }}>
                 <div className="popup-header">
-                    <h1>Add Course</h1>
-                    <button type="button" aria-label="Close add course form" onClick={onClose}>
+                    <h2 id="add-course-heading">Add Course</h2>
+                    <button type="button" aria-label="Close add course form" onClick={onClose} disabled={saving}>
                         <X size={20} />
                     </button>
                 </div>
@@ -75,6 +82,7 @@ function AddCourseForm({ onClose, onAddCourse }) {
                         <input
                             type="text"
                             id="courseName"
+                            autoFocus
                             value={courseName}
                             onChange={(e) => setCourseName(e.target.value)}
                             placeholder="e.g. CS 3733 Software Engineering"
@@ -95,7 +103,7 @@ function AddCourseForm({ onClose, onAddCourse }) {
                     </div>
 
                     <div>
-                        <h2>Authorize GitHub Organization</h2>
+                        <h3>Authorize GitHub Organization</h3>
 
                         {installUrl && (
                             <p>
@@ -130,8 +138,7 @@ function AddCourseForm({ onClose, onAddCourse }) {
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+        </dialog>
     );
 }
 

@@ -25,7 +25,7 @@ function groupBy<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
   return groups;
 }
 
-async function fileChangesForCommits(hashes: readonly string[], models = db.orm.public) {
+export async function fileChangesForCommits(hashes: readonly string[], models = db.orm.public) {
   const chunks: string[][] = [];
   for (let i = 0; i < hashes.length; i += HASH_CHUNK_SIZE) chunks.push(hashes.slice(i, i + HASH_CHUNK_SIZE));
   const rows = await Promise.all(

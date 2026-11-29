@@ -95,7 +95,28 @@ export function parseGitLogOutput(raw: string): ParsedCommit[] {
     });
 }
 
-export function readGitLog(cwd: string, maxCommits?: number): ParsedCommit[] {
-  const raw = execFileSync('git', gitLogArgs(maxCommits), { cwd, encoding: 'utf-8', maxBuffer: 200 * 1024 * 1024 });
+export function readBranchTips(cwd: string) {
+  const refs = execFileSync('git', ['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/heads/'], {
+    cwd, encoding: 'utf-8',
+  }).trimEnd();
+  return refs ? refs.split('\n').map((line) => {
+    const [name, tipHash] = line.split('\t');
+    return { name, tipHash };
+  }) : [];
+}
+
+export function readBranchCommitHashes(cwd: string, tipHash: string): string[] {
+  return execFileSync('git', ['rev-list', tipHash, '--'], {
+    cwd, encoding: 'utf-8', maxBuffer: 20 * 1024 * 1024,
+  }).trimEnd().split('\n');
+}
+
+export function readGitLog(cwd: string, maxCommits?: number, tips?: readonly string[]): ParsedCommit[] {
+  if (tips?.length === 0) return [];
+  const refs = tips ? ['--stdin'] : ['--branches', '--remotes=origin'];
+  const raw = execFileSync('git', [...gitLogArgs(maxCommits), ...refs, '--'], {
+    cwd, encoding: 'utf-8', maxBuffer: 200 * 1024 * 1024,
+    input: tips?.join('\n'),
+  });
   return parseGitLogOutput(raw);
 }
