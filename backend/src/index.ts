@@ -14,6 +14,7 @@ import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/c
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
 import { GithubAppError, installUrl } from './lib/githubApp.js';
 import { activeAlertRows, buildTeamAlerts, type TeamAlert } from './lib/alerts.js';
+import { loadStudentView, StudentViewError } from './lib/studentView.js';
 
 const app = express();
 app.use(cors());
@@ -419,6 +420,26 @@ app.get('/commits/:hash/files', async (req, res) => {
     res.json(await db.orm.public.FileChange.where({ commitHash: req.params.hash }).all());
   } catch (err) {
     res.status(500).json({ error: String(err) });
+  }
+});
+
+// student view page, includes their stats and commits, plus team totals
+app.get('/students/:userId', async (req, res) => {
+  const userID = Number(req.params.userId);
+  if (!Number.isInteger(userID) || userID <= 0) {
+    res.status(400).json({ error: 'Invalid student id.' });
+    return;
+  }
+
+  try {
+    res.json(await loadStudentView(userID));
+  } catch (err) {
+    if (err instanceof StudentViewError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Cannot load the student page.' });
   }
 });
 

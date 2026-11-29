@@ -12,7 +12,7 @@ export default defineConfig({
     server: {
         proxy: {
             // The backend serves these paths directly, so forward them; page routes (/course, /team) stay with Vite.
-            "^/(repositories|commits|courses|github-app)(/|\\?|$)": "http://localhost:3001",
+            "^/(repositories|commits|courses|github-app|students)(/|\\?|$)": "http://localhost:3001",
         },
     },
 });

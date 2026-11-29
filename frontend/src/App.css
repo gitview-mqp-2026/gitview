@@ -2598,3 +2598,38 @@
         grid-row: 2;
     }
 }
+
+/* Student page header: the Fair-Share Index sits on the same line as the course title. */
+.student-header .team-heading {
+    flex: 1;
+}
+
+.student-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+}
+
+.student-title-row h1 {
+    margin: 0;
+}
+
+.student-fsi {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--muted-foreground);
+    font-weight: 650;
+}
+
+.student-fsi strong {
+    color: var(--foreground);
+    font-size: var(--text-2xl);
+    letter-spacing: -0.03em;
+}
+
+.student-fsi .fsi-badge {
+    font-size: var(--text-base);
+}

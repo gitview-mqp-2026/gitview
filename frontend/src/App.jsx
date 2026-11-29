@@ -7,6 +7,7 @@ import TeamIndex from "./pages/TeamIndex";
 import ProtectedRoute from "./components/auth/ProtectedRoute.jsx";
 import CourseDashboard from "./pages/CourseDashboard.jsx";
 import Roster from "./pages/Roster.jsx";
+import StudentDashboard from "./pages/StudentDashboard.jsx";
 
 function App() {
     return (
@@ -63,6 +64,15 @@ function App() {
                 element={(
                     <ProtectedRoute>
                         <Roster />
+                    </ProtectedRoute>
+                )}
+            />
+
+            <Route
+                path="/student/:userId"
+                element={(
+                    <ProtectedRoute>
+                        <StudentDashboard />
                     </ProtectedRoute>
                 )}
             />

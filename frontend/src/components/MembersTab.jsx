@@ -19,7 +19,7 @@ const percent = (value) => `${Number(value.toFixed(1))}%`;
 // Why a member scored what they did: each category's weight, their share of the team's work in it, and the
 // resulting index. Categories nobody worked in are listed as excluded; the rest carry rescaled weights. This is
 // the narrow left column of an expanded card, so the table is compact and the explanation is kept short.
-function ContributionBreakdown({ contribution }) {
+export function ContributionBreakdown({ contribution }) {
     const rows = contribution.categories;
     const scored = rows.some((row) => row.included);
     const note = !scored || contribution.level === "gray"
