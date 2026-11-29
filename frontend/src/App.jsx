@@ -59,15 +59,6 @@ function App() {
                 )}
             />
 
-             <Route
-                path="/course/:courseId/roster"
-                element={(
-                    <ProtectedRoute>
-                        <Roster />
-                    </ProtectedRoute>
-                )}
-            />
-
             <Route
                 path="/student/:userId"
                 element={(
