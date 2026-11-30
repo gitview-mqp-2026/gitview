@@ -1,14 +1,11 @@
 import {
-    AlertTriangle,
     Bell,
-    CheckCircle2,
     CircleAlert,
-    CircleCheckBig,
     GitCommitHorizontal,
     GitPullRequest,
-    MessageSquare,
     Users,
 } from "lucide-react";
+import TeamAlerts from "./TeamAlerts.jsx";
 import { withMemberQualifiers } from "../../utils/teamMembers.js";
 
 const OVERVIEW_MEMBER_LIMIT = 5;
@@ -21,9 +18,7 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
     const metrics = [
         { label: "Commits", value: stats?.commits, icon: GitCommitHorizontal },
         { label: "PRs merged", value: stats?.prsMerged, icon: GitPullRequest },
-        { label: "Comments", value: "Not tracked", icon: MessageSquare, unavailable: true },
-        { label: "Issues closed", value: "Not tracked", icon: CircleCheckBig, unavailable: true },
-        { label: "Alerts", value: stats?.alerts.length, icon: Bell },
+        { label: "Active alerts", value: stats?.alerts.length, icon: Bell },
     ];
 
     return (
@@ -35,8 +30,9 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                 </div>
             )}
 
-            <section className="stats-overview" aria-label="Repository statistics" aria-busy={loading}>
-                {metrics.map(({ label, value, icon: Icon, unavailable }) => (
+            <h2 className="team-summary-heading">Repository summary · All branches</h2>
+            <section className="stats-overview" aria-label="Repository statistics across all branches" aria-busy={loading}>
+                {metrics.map(({ label, value, icon: Icon }) => (
                     <article className="stat-card" key={label}>
                         <div className="stat-card-header">
                             <span>{label}</span>
@@ -45,7 +41,7 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                         {loading ? (
                             <span className="skeleton stat-skeleton" aria-hidden="true" />
                         ) : (
-                            <strong className={unavailable ? "stat-untracked" : undefined}>
+                            <strong>
                                 {error || !stats ? "—" : value}
                             </strong>
                         )}
@@ -54,49 +50,18 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
             </section>
 
             <section className="two-columns">
-                <article className="overview-card">
-                    <header className="overview-card-header">
-                        <div>
-                            <h2><Bell size={19} aria-hidden="true" /> Alerts</h2>
-                            <p>Activity that may need attention</p>
-                        </div>
-                        {!loading && !error && (
-                            <span className="status-badge status-badge-warning">{stats?.alerts.length ?? 0}</span>
-                        )}
-                    </header>
-                    <div className="overview-list" aria-busy={loading}>
-                        {loading && [0, 1, 2].map((item) => (
-                            <span className="skeleton list-skeleton" aria-hidden="true" key={item} />
-                        ))}
-                        {error && <span className="empty-state">Alerts are unavailable.</span>}
-                        {!loading && !error && stats?.alerts.length === 0 && (
-                            <div className="empty-state empty-state-success">
-                                <CheckCircle2 size={18} aria-hidden="true" />
-                                No active alerts
-                            </div>
-                        )}
-                        {!loading && !error && stats?.alerts.map((alert) => (
-                            <div className="alert" key={`${alert.type}-${alert.studentID}`}>
-                                <span className="alert-icon" aria-hidden="true">
-                                    <AlertTriangle size={17} />
-                                </span>
-                                <span className="alert-copy">
-                                    <span>{alert.message}</span>
-                                    {membersById.get(alert.studentID)?.qualifier && (
-                                        <small>{membersById.get(alert.studentID).qualifier}</small>
-                                    )}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                </article>
+                <TeamAlerts
+                    key={stats?.teamID}
+                    alerts={stats?.alerts ?? []}
+                    archivedAlerts={stats?.archivedAlerts ?? []}
+                    membersById={membersById}
+                    loading={loading}
+                    error={error}
+                />
 
                 <article className="overview-card">
                     <header className="overview-card-header">
-                        <div>
-                            <h2><Users size={19} aria-hidden="true" /> Members</h2>
-                            <p>Contributors assigned to this team</p>
-                        </div>
+                        <h2><Users size={19} aria-hidden="true" /> Members</h2>
                         {!loading && !error && (
                             <span className="status-badge">{stats?.teamMembers.length ?? 0}</span>
                         )}

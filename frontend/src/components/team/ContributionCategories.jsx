@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronRight, CircleAlert, FolderTree, Tag, Trash2 } from "lucide-react";
 
 const MAX_VISIBLE_LABELS = 5;
@@ -7,37 +7,32 @@ function ContributionCategories({
     labelErrors,
     onCategoryChange,
     savingPaths,
+    sectionRef,
     tree,
     treeError,
     treeLoading,
 }) {
     const [pendingRemoval, setPendingRemoval] = useState(null);
-    const categories = tree?.categories ?? [];
-    const categoryGroups = categories.map((category) => ({
-        category,
-        labels: [
-            ...(tree?.directoryLabels ?? [])
-                .filter((label) => label.category === category)
-                .map((label) => ({ ...label, labelType: "directory" })),
-            ...(tree?.labels ?? [])
-                .filter((label) => label.category === category)
-                .map((label) => ({ ...label, labelType: "file" })),
-        ],
-    }));
+    const [openCategory, setOpenCategory] = useState(null);
+    const categoryGroups = useMemo(() => {
+        const groups = new Map((tree?.categories ?? []).map((category) => [category, []]));
+        for (const label of tree?.directoryLabels ?? []) groups.get(label.category)?.push({ ...label, labelType: "directory" });
+        for (const label of tree?.labels ?? []) groups.get(label.category)?.push({ ...label, labelType: "file" });
+        return [...groups];
+    }, [tree]);
     const removeLabel = async (label, removalKey) => {
         await onCategoryChange(label.labelType, label.path, "");
         setPendingRemoval((current) => current === removalKey ? null : current);
     };
 
     return (
-        <section className="contribution-categories">
+        <section className="contribution-categories" ref={sectionRef}>
             <header className="section-heading">
                 <div>
-                    <span className="section-kicker">Repository labels</span>
                     <h2>Major contribution categories</h2>
-                    <p>Open a category to view its labeled paths. File labels override directory labels; long lists scroll within the category.</p>
+                    <p>File labels override directory labels.</p>
                 </div>
-                {tree && <span className="status-badge">{categories.length} categories</span>}
+                {tree && <span className="status-badge">{categoryGroups.length} categories</span>}
             </header>
 
             {treeLoading && (
@@ -52,18 +47,21 @@ function ContributionCategories({
                     Could not load categories: {treeError}
                 </div>
             )}
-            {tree && categories.length === 0 && (
+            {tree && categoryGroups.length === 0 && (
                 <div className="section-state">No contribution categories configured.</div>
             )}
 
-            {tree && categories.length > 0 && (
+            {tree && categoryGroups.length > 0 && (
                 <div className="category-grid" aria-live="polite">
-                    {categoryGroups.map(({ category, labels }) => (
-                        <details className="category-card" key={category} name="contribution-category">
+                    {categoryGroups.map(([category, labels]) => (
+                        <details className="category-card" data-category={category} key={category} name="contribution-category" onToggle={(event) => {
+                            const isOpen = event.currentTarget.open;
+                            setOpenCategory((current) => isOpen ? category : current === category ? null : current);
+                        }}>
                             <summary className="category-card-header">
                                 <span className="category-card-title">
                                     <ChevronRight className="category-disclosure-icon" size={17} aria-hidden="true" />
-                                    <Tag size={17} aria-hidden="true" />
+                                    <Tag className="category-icon" size={17} aria-hidden="true" />
                                     {category}
                                 </span>
                                 <span className="status-badge">
@@ -71,7 +69,7 @@ function ContributionCategories({
                                 </span>
                             </summary>
 
-                            {labels.length === 0 ? (
+                            {openCategory === category && (labels.length === 0 ? (
                                 <p className="empty-state">No directly labeled paths</p>
                             ) : (
                                 <ul className={`category-paths${labels.length > MAX_VISIBLE_LABELS ? " is-scrollable" : ""}`}>
@@ -123,7 +121,7 @@ function ContributionCategories({
                                         );
                                     })}
                                 </ul>
-                            )}
+                            ))}
                         </details>
                     ))}
                 </div>

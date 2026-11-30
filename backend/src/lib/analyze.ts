@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { ingestRepo, type IngestResult } from './ingest.js';
+import { readBranchTips } from './gitLog.js';
 import { repositoryMirrorPath, REPOS_DIR } from './repositoryMirror.js';
 import { assertPublicHost, parseRepoUrl, RepoUrlError } from './repoUrl.js';
 
@@ -9,7 +10,6 @@ export { RepoUrlError };
 
 const run = promisify(execFile);
 const CLONE_TIMEOUT_MS = 120_000;
-const MAX_COMMITS = 2000;
 
 export class AnalyzeError extends Error {
   constructor(public status: number, message: string) {
@@ -80,7 +80,7 @@ export async function analyzeRepo(
 
     if (existsSync(dir)) {
       const remoteHead = await git(['ls-remote', '--symref', '--', url.cloneUrl, 'HEAD'], token);
-      await git(['--git-dir', dir, 'fetch', '--quiet', '--prune', url.cloneUrl, '+refs/heads/*:refs/heads/*'], token);
+      await git(['--git-dir', dir, 'fetch', '--quiet', '--atomic', '--prune', url.cloneUrl, '+refs/heads/*:refs/heads/*'], token);
       const defaultBranch = remoteHead.match(/^ref: refs\/heads\/(.+)\tHEAD$/m)?.[1];
       if (defaultBranch) await git(['--git-dir', dir, 'symbolic-ref', 'HEAD', `refs/heads/${defaultBranch}`]);
     } else {
@@ -92,7 +92,7 @@ export async function analyzeRepo(
       }
     }
 
-    const result = await ingestRepo({ path: dir, name: url.name, url: url.canonical, maxCommits: MAX_COMMITS });
+    const result = await ingestRepo({ path: dir, name: url.name, url: url.canonical, branches: readBranchTips(dir) });
     return { ...result, name: url.name, url: url.canonical };
   } finally {
     inFlight.delete(url.canonical);

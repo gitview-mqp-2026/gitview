@@ -13,7 +13,7 @@ function LabelingCoverage({ coverage, error }) {
         return <p className="label-coverage coverage-note" role="status">Checking label coverage…</p>;
     }
     if (coverage.totalLines === 0) {
-        return <p className="label-coverage coverage-note">No work recorded for this team yet, so there is nothing to label.</p>;
+        return <p className="label-coverage coverage-note">No work to label yet.</p>;
     }
 
     const { coveredPercent, minCoveragePercent, unlabeledFolders } = coverage;
@@ -38,14 +38,14 @@ function LabelingCoverage({ coverage, error }) {
             </div>
             <p className="coverage-note">
                 {low
-                    ? `Contribution scores stay hidden until at least ${minCoveragePercent}% is labeled.`
-                    : `Enough is labeled to score contributions (minimum ${minCoveragePercent}%).`}
+                    ? `Contribution scores require ${minCoveragePercent}% coverage.`
+                    : `Coverage meets the ${minCoveragePercent}% required for scoring.`}
             </p>
 
             {unlabeledFolders.length > 0 && (
                 <details className="coverage-folders" open={low}>
                     <summary>Largest unlabeled folders ({unlabeledFolders.length})</summary>
-                    <p className="coverage-note">Label a folder in the tree below to cover everything inside it.</p>
+                    <p className="coverage-note">Label a folder to cover its contents.</p>
                     <ul>
                         {unlabeledFolders.map((folder) => (
                             <li key={folder.path || "(root)"}>

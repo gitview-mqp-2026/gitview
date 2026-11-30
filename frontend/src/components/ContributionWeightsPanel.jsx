@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { categoryLabel, checkWeights } from "../utils/contributionWeights.js";
-
-async function request(path, options) {
-    const response = await fetch(path, options);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    return data;
-}
+import { requestJson as request } from "../utils/requestJson.js";
 
 const asText = (weights) => Object.fromEntries(Object.entries(weights).map(([category, percent]) => [category, String(percent)]));
 
@@ -25,16 +19,14 @@ function ContributionWeightsPanel({ courseId }) {
     };
 
     useEffect(() => {
-        let cancelled = false;
+        const controller = new AbortController();
         setState(null);
         setLoadError(null);
         setResult(null);
-        request(`/courses/${courseId}/contribution-weights`)
-            .then((next) => !cancelled && adopt(next))
-            .catch((err) => !cancelled && setLoadError(err.message));
-        return () => {
-            cancelled = true;
-        };
+        request(`/courses/${courseId}/contribution-weights`, { signal: controller.signal })
+            .then((next) => !controller.signal.aborted && adopt(next))
+            .catch((err) => !controller.signal.aborted && setLoadError(err.message));
+        return () => controller.abort();
     }, [courseId]);
 
     const check = useMemo(
@@ -89,8 +81,7 @@ function ContributionWeightsPanel({ courseId }) {
 
             <div className="weights-body">
                 <p className="weights-intro">
-                    How much each kind of work counts toward a student's contribution score. If nobody on a team
-                    worked in a category, it is left out of that team's scores and the rest scale up to 100%.
+                    Categories with no team activity are excluded. The remaining weights scale to 100%.
                 </p>
 
                 {loadError && <p className="repo-error" role="alert">Could not load the weights: {loadError}</p>}
@@ -134,7 +125,7 @@ function ContributionWeightsPanel({ courseId }) {
                         </ul>
 
                         <p className={`weights-total${check.totalOk ? " is-ok" : " is-off"}`} role="status">
-                            <strong>Total {check.total}%</strong> · {check.message}
+                            <strong>Total {check.total}%</strong>{check.message && ` · ${check.message}`}
                         </p>
 
                         <div className="weights-actions">
@@ -144,9 +135,7 @@ function ContributionWeightsPanel({ courseId }) {
                             <button className="repo-button" type="button" onClick={reset} disabled={busy || state.isDefault}>
                                 Reset to defaults
                             </button>
-                            <span className="weights-note">
-                                {updatedText ? `Last updated ${updatedText}` : "Using the default weights"}
-                            </span>
+                            {updatedText && <span className="weights-note">Last updated {updatedText}</span>}
                         </div>
 
                         {result && (

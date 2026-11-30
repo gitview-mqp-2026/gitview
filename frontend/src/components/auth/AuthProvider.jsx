@@ -22,6 +22,7 @@ function AuthProvider({ children }) {
     return (
         <Auth0Provider
             {...auth0Config}
+            cacheLocation="localstorage"
             authorizationParams={{
                 redirect_uri: window.location.origin,
                 scope: "openid profile email",

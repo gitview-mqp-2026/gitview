@@ -183,6 +183,7 @@ export async function startCourseIngest(courseID: number): Promise<IngestJob> {
     completed: 0,
     results: [],
   };
+  if (jobs.get(courseID)?.status === 'running') throw new CourseError(409, 'This course is already being ingested.');
   jobs.set(courseID, job);
 
   void (async () => {

@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, CircleAlert, Users } from "lucide-react";
 import CommitTable from "./CommitTable.jsx";
+import CommitPager from "./CommitPager.jsx";
 import ContributionBadge, { contributionDescription } from "./ContributionBadge.jsx";
-
-async function getJson(path) {
-    const response = await fetch(path);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    return data;
-}
+import { useCommitPage } from "../utils/useCommitPage.js";
 
 export function initials(name) {
     return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "?";
@@ -24,13 +19,12 @@ export function ContributionBreakdown({ contribution }) {
     const scored = rows.some((row) => row.included);
     const note = !scored || contribution.level === "gray"
         ? contributionDescription(contribution)
-        : "1.00 is an equal share of the team's work in a category, capped at 1.25. Weights rescale when a category has no team activity.";
+        : "1.00 is an equal share. Category scores are capped at 1.25.";
 
     return (
         <section className="member-breakdown" aria-label="Contribution by category">
             <header className="member-pane-heading">
                 <div>
-                    <span className="section-kicker">Fair-Share Index</span>
                     <h3>Contribution by category</h3>
                 </div>
             </header>
@@ -69,22 +63,8 @@ export function ContributionBreakdown({ contribution }) {
 }
 
 function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
-    const [commits, setCommits] = useState(null);
-    const [error, setError] = useState(null);
-
-    useEffect(() => {
-        if (!expanded) return undefined;
-        let cancelled = false;
-        setError(null);
-        getJson(`/commits?teamId=${teamId}&studentId=${member.userID}`)
-            .then((rows) => !cancelled && setCommits(rows))
-            .catch((err) => !cancelled && setError(err.message));
-        return () => {
-            cancelled = true;
-        };
-    }, [expanded, teamId, member.userID, commitsVersion]);
-
-    const mergeCount = commits === null ? 0 : commits.filter((commit) => commit.isMerge).length;
+    const commits = useCommitPage({ teamId, studentId: member.userID, revision: commitsVersion, enabled: expanded });
+    const { error, loading, total, mergeTotal, retry } = commits;
     const panelId = `member-detail-${member.userID}`;
     const Chevron = expanded ? ChevronUp : ChevronDown;
     return (
@@ -129,15 +109,14 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
                     <section className="member-commits" aria-label={`${member.name}'s commits`}>
                         <header className="member-pane-heading">
                             <div>
-                                <span className="section-kicker">Repository history</span>
                                 <h3>Commits</h3>
                             </div>
-                            {!error && commits !== null && (
+                            {!error && !loading && (
                                 <span
                                     className="status-badge"
                                     title="Merge commits are listed here but not counted in the Commits stat above."
                                 >
-                                    {mergeCount > 0 ? `${commits.length - mergeCount} commits · ${mergeCount} merges` : `${commits.length} commits`}
+                                    {mergeTotal > 0 ? `${total - mergeTotal} commits · ${mergeTotal} merges` : `${total} commits`}
                                 </span>
                             )}
                         </header>
@@ -145,18 +124,21 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
                             <div className="section-state section-state-error" role="alert">
                                 <CircleAlert size={20} aria-hidden="true" />
                                 Could not load commits: {error}
+                                <button type="button" onClick={retry}>Retry</button>
                             </div>
                         )}
-                        {!error && commits === null && (
+                        {!error && loading && (
                             <div className="section-state" role="status">Loading commits…</div>
                         )}
-                        {!error && commits !== null && (
+                        {!error && !loading && (
                             <CommitTable
-                                commits={commits}
+                                rows={commits.rows}
+                                total={total}
                                 label={`${member.name}'s commits`}
                                 emptyMessage="This member has no commits in this repository."
                             />
                         )}
+                        <CommitPager {...commits} label={`${member.name}'s commits`} />
                     </section>
                 </div>
             )}
@@ -195,11 +177,7 @@ function MembersTab({ teamId, members, loading, error, expandedId, onExpandedCha
     return (
         <section className="members-tab">
             <header className="section-heading">
-                <div>
-                    <span className="section-kicker">Team</span>
-                    <h2>Members</h2>
-                    <p>Select a member to compare their work with the team's and browse their commits.</p>
-                </div>
+                <h2>Members</h2>
                 <span className="status-badge">{members.length}</span>
             </header>
 

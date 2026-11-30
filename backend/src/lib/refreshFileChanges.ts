@@ -1,6 +1,7 @@
 import { db } from '../prisma/db.js';
 import { changedFileChanges } from './fileChangeDiff.js';
 import { readGitLog } from './gitLog.js';
+import { lockTeamTags, refreshTeamCommitTags } from './commitTagStore.js';
 
 // Keeps each IN (...) list well under Postgres's 65,535 bind-parameter limit.
 const CHUNK_SIZE = 5000;
@@ -29,8 +30,8 @@ const lines = (rows: readonly { additions: number; deletions: number }[]) =>
 
 // Re-reads a repository's history and replaces the stored file changes of commits the app already has, so older
 // data picks up the whitespace and rename handling that new ingests get. Ingest itself skips known commits, so
-// without this the older rows would stay as they were. Only `fileChange` rows are rewritten: commits, feedback,
-// alerts and tags are never touched. Nothing is written unless `apply` is true.
+// without this the older rows would stay as they were. Derived tags follow the replacement file changes.
+// Nothing is written unless `apply` is true.
 export async function refreshFileChanges(opts: { gitDir: string; apply: boolean }): Promise<RefreshSummary> {
   const parsed = readGitLog(opts.gitDir);
 
@@ -57,6 +58,13 @@ export async function refreshFileChanges(opts: { gitDir: string; apply: boolean 
     for (const update of updates) {
       // One transaction per commit, so an interrupted run never leaves a commit with half its files.
       await db.transaction(async (tx) => {
+        const commit = await tx.orm.public.Commit.where({ commitHash: update.commitHash }).first();
+        const owner = commit && await tx.orm.public.Student.where({ userID: commit.studentID }).first();
+        if (!owner) throw new Error(`Commit owner is missing for ${update.commitHash}.`);
+        await lockTeamTags(tx, owner.teamID);
+        const current = await tx.orm.public.Commit.where({ commitHash: update.commitHash }).first();
+        const currentOwner = current && await tx.orm.public.Student.where({ userID: current.studentID }).first();
+        if (currentOwner?.teamID !== owner.teamID) throw new Error(`Commit owner changed for ${update.commitHash}. Retry the refresh.`);
         // .delete() removes a single row; deleteAndCount() removes every match and says how many. The count must
         // equal what we read, otherwise this transaction rolls back rather than leave duplicates behind.
         const removed = await tx.orm.public.FileChange.where({ commitHash: update.commitHash }).deleteAndCount();
@@ -72,6 +80,8 @@ export async function refreshFileChanges(opts: { gitDir: string; apply: boolean 
             deletions: change.deletions,
           });
         }
+        await refreshTeamCommitTags(tx, owner.teamID, [update.commitHash],
+          update.changes.map(({ filePath }) => ({ commitHash: update.commitHash, filePath })));
       });
     }
 

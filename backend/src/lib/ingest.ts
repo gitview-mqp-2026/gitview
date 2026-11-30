@@ -1,7 +1,8 @@
 import { Temporal } from 'temporal-polyfill';
 import { db } from '../prisma/db.js';
 import { getGithubUser } from './githubApp.js';
-import { readGitLog, type ParsedCommit } from './gitLog.js';
+import { readBranchCommitHashes, readGitLog, type readBranchTips } from './gitLog.js';
+import { lockTeamTags, refreshTeamCommitTags } from './commitTagStore.js';
 
 function usernameFromEmail(email: string): string | null {
   const match = email.trim().match(
@@ -22,7 +23,7 @@ function usernameFromAuthor(name: string): string | null {
   return username.toLowerCase();
 }
 
-function isBotAuthor(name: string, email: string): boolean {
+export function isBotAuthor(name: string, email: string): boolean {
   const username = usernameFromEmail(email);
 
   return (
@@ -50,17 +51,43 @@ export interface IngestResult {
   alreadyPresent: number;
 }
 
-export function parseGitLog(cwd: string, maxCommits?: number): ParsedCommit[] {
-  return readGitLog(cwd, maxCommits);
+async function syncBranches(teamID: number, cwd: string, branches: ReturnType<typeof readBranchTips>) {
+  const active = new Set(branches.map((branch) => branch.name));
+  const ingestedAt = Temporal.Now.instant();
+
+  await db.transaction(async (tx) => {
+    const stored = await tx.orm.public.RepositoryBranch.where({ teamID }).all();
+    for (const branch of branches) {
+      const hashes = readBranchCommitHashes(cwd, branch.tipHash);
+      await tx.orm.public.RepositoryBranch.upsert({
+        create: { teamID, ...branch, ingestedAt },
+        update: { tipHash: branch.tipHash, ingestedAt },
+      });
+      // Rebuild membership after a push or rebase. Joining existing commits also excludes ignored bot commits.
+      await tx.orm.public.CommitBranch.where({ teamID, branchName: branch.name }).deleteAndCount();
+      await tx.execute(db.raw.sql`
+        INSERT INTO public."commitBranch" ("teamID", "branchName", "commitHash")
+        SELECT ${teamID}, ${branch.name}, c."commitHash"
+        FROM jsonb_array_elements_text(${JSON.stringify(hashes)}::jsonb) AS history(hash)
+        JOIN public."commit" AS c ON c."commitHash" = history.hash
+      `.affectedCount().build());
+    }
+    for (const branch of stored) {
+      if (!active.has(branch.name)) {
+        await tx.orm.public.RepositoryBranch.where({ teamID, name: branch.name }).delete();
+      }
+    }
+  });
 }
 
 export async function ingestRepo(opts: {
   path: string;
   name: string;
   url: string;
-  maxCommits?: number;
+  branches?: ReturnType<typeof readBranchTips>;
 }): Promise<IngestResult> {
-  const commits = parseGitLog(opts.path, opts.maxCommits);
+  const tips = opts.branches?.map((branch) => branch.tipHash);
+  const commits = readGitLog(opts.path, undefined, tips && [...new Set(tips)]);
 
   // Repository has no path column, so the URL is its identity.
   let repo = await db.orm.public.Repository.where({ url: opts.url }).first();
@@ -228,10 +255,7 @@ export async function ingestRepo(opts: {
       }
 
       if (Object.keys(updates).length > 0) {
-        await db.orm.public.User.update(
-          { userID: matchedUser.userID },
-          updates
-        );
+        await db.orm.public.User.where({ userID: matchedUser.userID }).update(updates);
       }
 
       studentIdByIdentity.set(cacheKey, matchedUser.userID);
@@ -290,6 +314,11 @@ export async function ingestRepo(opts: {
 
     // Commit and its file changes go in together so a failed run can't leave a commit without files.
     await db.transaction(async (tx) => {
+      const owner = await tx.orm.public.Student.where({ userID: studentID }).first();
+      if (!owner) throw new Error('Commit author disappeared during ingestion.');
+      await lockTeamTags(tx, owner.teamID);
+      const currentOwner = await tx.orm.public.Student.where({ userID: studentID }).first();
+      if (currentOwner?.teamID !== owner.teamID) throw new Error('Commit author changed teams during ingestion. Retry the ingest.');
       await tx.orm.public.Commit.create({
         commitHash: commit.commitHash,
         isMerge: commit.parentHashes.length > 1 ? 1 : 0,
@@ -310,8 +339,12 @@ export async function ingestRepo(opts: {
           deletions: fc.deletions,
         });
       }
+      await refreshTeamCommitTags(tx, owner.teamID, [commit.commitHash],
+        commit.fileChanges.map(({ filePath }) => ({ commitHash: commit.commitHash, filePath })));
     });
   }
+
+  if (opts.branches) await syncBranches(teamID, opts.path, opts.branches);
 
   return {
     teamID,

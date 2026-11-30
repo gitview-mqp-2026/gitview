@@ -1,4 +1,4 @@
-import { CircleAlert, ShieldCheck } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 
 function LoginCard({ error, isRedirecting, onLogin }) {
     return (
@@ -13,9 +13,7 @@ function LoginCard({ error, isRedirecting, onLogin }) {
             </div>
 
             <div className="login-card-heading">
-                <p className="login-card-eyebrow">Repository intelligence</p>
                 <h1 id="login-heading">Sign in to GitView</h1>
-                <p>Access your courses, teams, and repository insights with your GitHub account.</p>
             </div>
 
             {error && (
@@ -31,7 +29,6 @@ function LoginCard({ error, isRedirecting, onLogin }) {
                     type="button"
                     disabled={isRedirecting}
                     aria-busy={isRedirecting}
-                    aria-describedby="login-security-note"
                     onClick={onLogin}
                 >
                     {isRedirecting ? (
@@ -55,11 +52,6 @@ function LoginCard({ error, isRedirecting, onLogin }) {
                     )}
                 </button>
             </div>
-
-            <p className="login-security-note" id="login-security-note">
-                <ShieldCheck size={16} aria-hidden="true" />
-                You’ll continue to GitHub to sign in.
-            </p>
         </section>
     );
 }

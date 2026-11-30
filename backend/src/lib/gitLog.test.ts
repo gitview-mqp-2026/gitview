@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { gitLogArgs, parseGitLogOutput, readGitLog, renamedPath } from './gitLog.js';
+import { gitLogArgs, parseGitLogOutput, readBranchCommitHashes, readBranchTips, readGitLog, renamedPath } from './gitLog.js';
+import { filePaths, readRepositoryTreeFromMirror } from './repositoryTree.js';
 
 test('renamedPath resolves every way git numstat writes a rename', () => {
   assert.equal(renamedPath('app/config.py => config.py'), 'config.py');
@@ -107,6 +108,22 @@ test('readGitLog ignores whitespace-only edits', () => {
   });
 });
 
+test('history metadata skips file changes and selected hashes read only their own diffs', () => {
+  withRepo((dir) => {
+    writeFileSync(join(dir, 'first.txt'), 'one\n');
+    commitAll(dir, 'first');
+    writeFileSync(join(dir, 'second.txt'), 'two\n');
+    commitAll(dir, 'second');
+    const [tip, first] = readGitLog(dir);
+
+    const metadata = readGitLog(dir, undefined, [tip.commitHash], 'metadata');
+    assert.deepEqual(metadata.map((commit) => commit.fileChanges), [[], []]);
+    const selected = readGitLog(dir, undefined, [tip.commitHash], 'selected');
+    assert.deepEqual(selected, [tip]);
+    assert.deepEqual(readGitLog(dir, undefined, [first.commitHash], 'selected'), [first]);
+  });
+});
+
 test('readGitLog records a move as the new path even when diff.renames is turned off', () => {
   withRepo((dir) => {
     git(dir, 'config', 'diff.renames', 'false'); // would hide renames if we relied on the default
@@ -135,4 +152,54 @@ test('readGitLog counts a moved-and-edited file once, under its new path', () =>
     const [move] = readGitLog(dir);
     assert.deepEqual(move.fileChanges, [{ filePath: 'new.txt', additions: 1, deletions: 1 }]);
   });
+});
+
+test('branch history includes unmerged work once and the tree matches the selected tip', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gitview-branches-'));
+  try {
+    git(dir, 'init', '--quiet', '--initial-branch=trunk');
+    git(dir, 'config', 'user.name', 'Test Student');
+    git(dir, 'config', 'user.email', 'student@example.com');
+    git(dir, 'config', 'commit.gpgsign', 'false');
+    assert.deepEqual(readBranchTips(dir), []);
+    assert.deepEqual(readGitLog(dir, undefined, []), []);
+
+    writeFileSync(join(dir, 'shared.txt'), 'Shared\n');
+    commitAll(dir, 'Common ancestor');
+    git(dir, 'branch', 'feature/student-work');
+    writeFileSync(join(dir, 'main.txt'), 'On trunk\n');
+    commitAll(dir, 'Default branch work');
+    git(dir, 'switch', '--quiet', 'feature/student-work');
+    writeFileSync(join(dir, 'feature.txt'), 'On the feature branch\n');
+    commitAll(dir, 'Unmerged student work');
+    git(dir, 'switch', '--quiet', 'trunk');
+
+    const branches = readBranchTips(dir);
+    assert.deepEqual(branches.map((branch) => branch.name), ['feature/student-work', 'trunk']);
+    const [feature, trunk] = branches;
+    const commits = readGitLog(dir, undefined, branches.map((branch) => branch.tipHash));
+    assert.deepEqual(commits.map((commit) => commit.subject).sort(), [
+      'Common ancestor', 'Default branch work', 'Unmerged student work',
+    ]);
+    assert.equal(readGitLog(dir).length, 3);
+    const featureHistory = readBranchCommitHashes(dir, feature.tipHash);
+    const trunkHistory = readBranchCommitHashes(dir, trunk.tipHash);
+    assert.equal(featureHistory[0], feature.tipHash);
+    assert.equal(trunkHistory[0], trunk.tipHash);
+    assert.equal(featureHistory.length, 2);
+    assert.equal(trunkHistory.length, 2);
+    assert.equal(featureHistory[1], trunkHistory[1]);
+    assert.ok(!featureHistory.includes(trunk.tipHash));
+
+    const gitDir = join(dir, '.git');
+    const tree = await readRepositoryTreeFromMirror(gitDir, feature);
+    assert.equal(tree.branch, feature.name);
+    assert.equal(tree.commitHash, feature.tipHash);
+    assert.deepEqual([...filePaths(tree.nodes)], ['feature.txt', 'shared.txt']);
+    const defaultTree = await readRepositoryTreeFromMirror(gitDir);
+    assert.equal(defaultTree.branch, 'trunk');
+    assert.deepEqual([...filePaths(defaultTree.nodes)], ['main.txt', 'shared.txt']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

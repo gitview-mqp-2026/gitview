@@ -185,13 +185,17 @@ sign-ups in Auth0.
 
 Repositories can be added in two ways. Both store the same canonical repository URL, so they land on one `Repository` row.
 
-- **In the app:** use the **Analyze Repo** flow. The backend makes a bare clone of the public repository into `backend/.repos/`, then ingests its commit log.
+- **In the app:** use **Analyze Repo** or the course's **Ingest** action. GitView fetches all remote branches and records each commit hash once. On the team dashboard, **Branch view** switches the commit log and project structure, including for existing local mirrors. Run analysis to include branch-only work in team totals and alerts, and to fetch new pushes.
 - **From the command line:** ingest a local clone's git log:
 
   ```bash
   cd backend
   npm run ingest -- --repo-path /path/to/local/repo [--repo-name <name>]
   ```
+
+### Updating an existing installation for paginated commit logs
+
+Deploy the updated backend first. From `backend/`, run `npx tsx src/scripts/backfill-commit-tags.ts` with the target database configured, then deploy the frontend. The command reconciles existing tag links in batches and can be rerun. There is no schema migration.
 
 ## Common Problems
 
