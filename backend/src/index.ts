@@ -13,7 +13,7 @@ import { contributionDetail, contributionSummary, coverageDetail } from './lib/c
 import { courseContribution, fileChangesForCommits, teamContribution, teamLabelCoverage } from './lib/teamContribution.js';
 import { parseCourseId, parseWeightsInput } from './lib/courseWeights.js';
 import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/courseWeightsStore.js';
-import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
+import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, refreshTeamRepository, startCourseIngest, syncCourse } from './lib/courses.js';
 import { GithubAppError, installUrl } from './lib/githubApp.js';
 import { buildTeamAlerts, reconcileAlertRows } from './lib/alerts.js';
 import { alertSettingsForCourse, DEFAULT_ALERT_SETTINGS, parseAlertSettings } from './lib/alertSettings.js';
@@ -27,17 +27,32 @@ app.use(express.json());
 
 const COMMIT_CHUNK_SIZE = 5000;
 
-// Commits written by a team's students, newest first.
-async function commitsForTeam(teamID: number, models = db.orm.public) {
+// Activity across every branch in the repository, newest first.
+async function commitsForTeam(teamID: number, tx?: Parameters<Parameters<typeof db.transaction>[0]>[0]) {
+  const models = (tx ?? db).orm.public;
   const students = await models.Student.where({ teamID }).all();
   const studentIds = students.map((student) => student.userID);
-  const commits = studentIds.length === 0
-    ? []
-    : await models.Commit
+  if (studentIds.length === 0) return { students, commits: [] };
+
+  const runtime = tx ?? await db.runtime();
+  const foreignHashes = new Set<string>();
+  // Unindexed commits include legacy history and work from branches that were later deleted.
+  for await (const row of runtime.query(db.raw.sql`
+    SELECT c."commitHash"
+    FROM public."commit" c
+    JOIN public.student s ON s."userID" = c."studentID"
+    WHERE s."teamID" = ${teamID}
+      AND EXISTS (SELECT 1 FROM public."commitBranch" b WHERE b."commitHash" = c."commitHash")
+      AND NOT EXISTS (
+        SELECT 1 FROM public."commitBranch" b
+        WHERE b."teamID" = ${teamID} AND b."commitHash" = c."commitHash"
+      )
+  `.returnsRow({ commitHash: 'pg/text@1' }).build())) foreignHashes.add(row.commitHash);
+  const commits = await models.Commit
       .where((commit) => commit.studentID.in(studentIds))
       .orderBy((commit) => commit.dateTime.desc())
       .all();
-  return { students, commits };
+  return { students, commits: commits.filter((commit) => !foreignHashes.has(commit.commitHash)) };
 }
 
 // Newest first, with a commit count and last-commit time for the Home widgets.
@@ -77,6 +92,16 @@ app.post('/repositories/analyze', async (req, res) => {
   }
 });
 
+app.post('/repositories/:teamId/refresh', async (req, res) => {
+  try {
+    const teamID = parseTeamId(req.params.teamId);
+    if (teamID === null) throw new CourseError(404, 'Repository not found.');
+    res.json(await refreshTeamRepository(teamID));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 // Comments and issues closed aren't in git history; they stay 0 until a source (e.g. the GitHub API) is wired in.
 app.get('/repositories/:teamId/stats', async (req, res) => {
   try {
@@ -94,7 +119,7 @@ app.get('/repositories/:teamId/stats', async (req, res) => {
       const repo = await models.Repository.where({ teamID }).first();
       if (!repo) return null;
 
-      const { students, commits } = await commitsForTeam(teamID, models);
+      const { students, commits } = await commitsForTeam(teamID, tx);
       const studentIds = students.map((student) => student.userID);
       const [users, { contribution }, stored, course] = await Promise.all([
         studentIds.length === 0 ? [] : models.User.where((user) => user.userID.in(studentIds)).all(),

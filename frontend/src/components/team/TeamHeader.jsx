@@ -129,16 +129,16 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
             {catalog?.error ? (
                 <span role="alert">Could not load branches. {catalog.error}</span>
             ) : catalog && !catalog.branches.length ? (
-                <span>Analyze the repository to load its branches.</span>
+                <span>No branches available.</span>
             ) : catalog?.indexed === false ? (
-                <span>Run analysis to include all branches in stats and alerts.</span>
+                <span>Stats and alerts use the last indexed history.</span>
             ) : null}
         </div>
     );
 }
 
 // The repository's name, member count and link. It stays above the Overview/Members tabs, so it shows on both.
-function TeamHeader({ branch, catalog, loading, onBranchChange, savingLabels, stats }) {
+function TeamHeader({ branch, catalog, loading, onBranchChange, savingLabels, stats, activityRefresh }) {
     return (
         <section className="team-header">
             <div className="team-heading">
@@ -158,6 +158,12 @@ function TeamHeader({ branch, catalog, loading, onBranchChange, savingLabels, st
                             GitHub repository
                             <ExternalLink size={14} aria-hidden="true" />
                         </a>
+                    </p>
+                )}
+                {activityRefresh.pending && <p className="repo-meta" role="status">Checking for new commits across all branches…</p>}
+                {activityRefresh.error && (
+                    <p className="repo-meta" role="alert">
+                        Could not check for new commits. {stats && "Showing the last indexed activity."} {activityRefresh.error}
                     </p>
                 )}
             </div>

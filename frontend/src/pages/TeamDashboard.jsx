@@ -44,6 +44,9 @@ function TeamContent({ teamId }) {
     const [coverageResult, setCoverageResult] = useState(null);
     const [commitsVersion, setCommitsVersion] = useState(0);
     const [alertsVersion, setAlertsVersion] = useState(0);
+    const [activityRefresh, setActivityRefresh] = useState({ pending: true });
+    const activityRequest = useRef(null);
+    const refreshing = activityRefresh.pending;
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [treeResult, setTreeResult] = useState(null);
@@ -62,14 +65,26 @@ function TeamContent({ teamId }) {
     const commitPage = useCommitPage({ teamId, branch, revision: commitsVersion, enabled: !!catalog && activeTab === "overview" });
 
     useEffect(() => {
+        let active = true;
+        activityRequest.current ??= requestJson(`/repositories/${teamId}/refresh`, { method: "POST" });
+        activityRequest.current.then(
+            () => active && setActivityRefresh({ pending: false }),
+            (err) => active && setActivityRefresh({ pending: false, error: err.message }),
+        );
+        return () => { active = false; };
+    }, [teamId]);
+
+    useEffect(() => {
+        if (refreshing) return;
         const controller = new AbortController();
         requestJson("/repositories/" + teamId + "/branches", { signal: controller.signal })
             .then((data) => !controller.signal.aborted && setBranchCatalog(data))
             .catch((err) => !controller.signal.aborted && setBranchCatalog({ branches: [], error: err.message }));
         return () => controller.abort();
-    }, [teamId]);
+    }, [teamId, refreshing]);
 
     useEffect(() => {
+        if (refreshing) return;
         const controller = new AbortController();
         requestJson("/repositories/" + teamId + "/stats", { signal: controller.signal })
             .then((data) => {
@@ -80,7 +95,7 @@ function TeamContent({ teamId }) {
             .catch((err) => !controller.signal.aborted && setError(err.message))
             .finally(() => !controller.signal.aborted && setLoading(false));
         return () => controller.abort();
-    }, [teamId, commitsVersion, alertsVersion]);
+    }, [teamId, refreshing, commitsVersion, alertsVersion]);
 
     // A failed lookup still leaves a working breadcrumb link using the course ID.
     const courseID = stats?.courseID;
@@ -94,6 +109,7 @@ function TeamContent({ teamId }) {
     }, [courseID]);
 
     useEffect(() => {
+        if (refreshing) return;
         const controller = new AbortController();
         requestJson("/repositories/" + teamId + "/members", { signal: controller.signal })
             .then((rows) => {
@@ -103,17 +119,17 @@ function TeamContent({ teamId }) {
             })
             .catch((err) => !controller.signal.aborted && setMembersError(err.message));
         return () => controller.abort();
-    }, [teamId, commitsVersion]);
+    }, [teamId, refreshing, commitsVersion]);
 
     const coverageRevision = coverageResult?.revision;
     useEffect(() => {
-        if (!treePanelOpen || coverageRevision === commitsVersion) return;
+        if (refreshing || !treePanelOpen || coverageRevision === commitsVersion) return;
         const controller = new AbortController();
         requestJson("/repositories/" + teamId + "/label-coverage", { signal: controller.signal })
             .then((data) => !controller.signal.aborted && setCoverageResult({ data, revision: commitsVersion }))
             .catch((err) => !controller.signal.aborted && setCoverageResult((current) => ({ ...current, error: err.message })));
         return () => controller.abort();
-    }, [teamId, treePanelOpen, commitsVersion, coverageRevision]);
+    }, [teamId, refreshing, treePanelOpen, commitsVersion, coverageRevision]);
 
     useEffect(() => {
         if (activeTab !== "overview" || nearCategories || !categorySection.current) return;
@@ -297,6 +313,7 @@ function TeamContent({ teamId }) {
                     branch={branch}
                     onBranchChange={switchBranch}
                     savingLabels={savingPaths.size > 0}
+                    activityRefresh={activityRefresh}
                 />
 
                 <div className="team-tabs" role="tablist" aria-label="Team views" onBlur={(event) => {
