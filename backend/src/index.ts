@@ -16,6 +16,7 @@ import { getCourseWeights, resetCourseWeights, saveCourseWeights } from './lib/c
 import { analyzeCourseRepo, CourseError, createCourse, ingestStatus, startCourseIngest, syncCourse } from './lib/courses.js';
 import { GithubAppError, installUrl } from './lib/githubApp.js';
 import { buildTeamAlerts, reconcileAlertRows } from './lib/alerts.js';
+import { alertSettingsForCourse, DEFAULT_ALERT_SETTINGS, parseAlertSettings } from './lib/alertSettings.js';
 import { readGitLog, type ParsedCommit } from './lib/gitLog.js';
 import { isBotAuthor } from './lib/ingest.js';
 import { readMirrorBranchTips, repositoryMirrorPath } from './lib/repositoryMirror.js';
@@ -95,11 +96,12 @@ app.get('/repositories/:teamId/stats', async (req, res) => {
 
       const { students, commits } = await commitsForTeam(teamID, models);
       const studentIds = students.map((student) => student.userID);
-      const [users, { contribution }, stored] = await Promise.all([
+      const [users, { contribution }, stored, course] = await Promise.all([
         studentIds.length === 0 ? [] : models.User.where((user) => user.userID.in(studentIds)).all(),
         teamContribution(teamID, repo.courseID ?? null, { members: students, commits }, models),
         studentIds.length === 0 ? [] : models.Alert.where((alert) => alert.studentID.in(studentIds))
           .orderBy((alert) => alert.alertID.desc()).all(),
+        repo.courseID == null ? null : models.Course.where({ courseID: repo.courseID }).first(),
       ]);
       const usersById = new Map(users.map((user) => [user.userID, user]));
       const teamMembers = students
@@ -115,8 +117,9 @@ app.get('/repositories/:teamId/stats', async (req, res) => {
           };
         })
         .sort((a, b) => a.userID - b.userID);
-      const alerts = buildTeamAlerts(teamMembers, commits, { contribution });
-      const changes = reconcileAlertRows(stored, alerts, commits);
+      const alertSettings = course ? alertSettingsForCourse(course) : DEFAULT_ALERT_SETTINGS;
+      const alerts = buildTeamAlerts(teamMembers, commits, { contribution, settings: alertSettings });
+      const changes = reconcileAlertRows(stored, alerts, commits, alertSettings);
       for (const alertID of changes.archive) {
         await models.Alert.where({ alertID }).update({ alertStatus: 'archived' });
       }
@@ -138,6 +141,7 @@ app.get('/repositories/:teamId/stats', async (req, res) => {
         prsMerged: countPullRequestsMerged(commits.map((c) => c.commitSubject)),
         comments: 0,
         issuesClosed: 0,
+        alertSettings,
         alerts,
         archivedAlerts: changes.archivedAlerts,
       };
@@ -759,6 +763,22 @@ app.delete('/courses/:courseId/contribution-weights', async (req, res) => {
       return;
     }
     res.json(await resetCourseWeights(courseID));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+app.put('/courses/:courseId/alert-settings', async (req, res) => {
+  try {
+    const courseID = parseCourseId(req.params.courseId);
+    if (!courseID) throw new CourseError(400, 'Invalid course id.');
+    const parsed = parseAlertSettings(req.body);
+    if ('error' in parsed) throw new CourseError(400, parsed.error);
+
+    const course = db.orm.public.Course.where({ courseID });
+    if (!(await course.first())) throw new CourseError(404, 'Course not found');
+    await course.update({ ...parsed.settings, deadlineDate: null });
+    res.sendStatus(204);
   } catch (err) {
     sendError(res, err);
   }

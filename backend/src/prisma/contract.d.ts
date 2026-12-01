@@ -33,7 +33,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'397eec512506fb6fe9c821dc5d82401fcb2667d09b099ecc02689d11cd2f6b9a'>;
+  StorageHashBase<'81fdde180c5d7be5713b8106ba0f1a7276eb132fbd0622ca0b1fc8e2c2bebc78'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
@@ -276,6 +276,10 @@ export type FieldOutputTypes = {
       readonly installationId: CodecTypes['pg/int4@1']['output'] | null;
       readonly repoPattern: CodecTypes['pg/text@1']['output'] | null;
       readonly weightsUpdatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
+      readonly inactivityDays: CodecTypes['pg/int4@1']['output'];
+      readonly deadlineDate: CodecTypes['pg/text@1']['output'] | null;
+      readonly deadlineWeekday: CodecTypes['pg/int4@1']['output'] | null;
+      readonly deadlineTimeZone: CodecTypes['pg/text@1']['output'] | null;
     };
     readonly CourseCategoryWeight: {
       readonly courseID: CodecTypes['pg/int4@1']['output'];
@@ -378,6 +382,10 @@ export type FieldInputTypes = {
       readonly installationId: CodecTypes['pg/int4@1']['input'] | null;
       readonly repoPattern: CodecTypes['pg/text@1']['input'] | null;
       readonly weightsUpdatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
+      readonly inactivityDays: CodecTypes['pg/int4@1']['input'];
+      readonly deadlineDate: CodecTypes['pg/text@1']['input'] | null;
+      readonly deadlineWeekday: CodecTypes['pg/int4@1']['input'] | null;
+      readonly deadlineTimeZone: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly CourseCategoryWeight: {
       readonly courseID: CodecTypes['pg/int4@1']['input'];
@@ -475,7 +483,11 @@ export type StorageColumnTypes = {
       readonly courseID: CodecTypes['pg/int4@1']['output'];
       readonly courseName: CodecTypes['pg/text@1']['output'];
       readonly courseTerm: CodecTypes['pg/text@1']['output'];
+      readonly deadlineDate: CodecTypes['pg/text@1']['output'] | null;
+      readonly deadlineTimeZone: CodecTypes['pg/text@1']['output'] | null;
+      readonly deadlineWeekday: CodecTypes['pg/int4@1']['output'] | null;
       readonly githubOrg: CodecTypes['pg/text@1']['output'] | null;
+      readonly inactivityDays: CodecTypes['pg/int4@1']['output'];
       readonly installationId: CodecTypes['pg/int4@1']['output'] | null;
       readonly instructorID: CodecTypes['pg/int4@1']['output'];
       readonly repoPattern: CodecTypes['pg/text@1']['output'] | null;
@@ -577,7 +589,11 @@ export type StorageColumnInputTypes = {
       readonly courseID: CodecTypes['pg/int4@1']['input'];
       readonly courseName: CodecTypes['pg/text@1']['input'];
       readonly courseTerm: CodecTypes['pg/text@1']['input'];
+      readonly deadlineDate: CodecTypes['pg/text@1']['input'] | null;
+      readonly deadlineTimeZone: CodecTypes['pg/text@1']['input'] | null;
+      readonly deadlineWeekday: CodecTypes['pg/int4@1']['input'] | null;
       readonly githubOrg: CodecTypes['pg/text@1']['input'] | null;
+      readonly inactivityDays: CodecTypes['pg/int4@1']['input'];
       readonly installationId: CodecTypes['pg/int4@1']['input'] | null;
       readonly instructorID: CodecTypes['pg/int4@1']['input'];
       readonly repoPattern: CodecTypes['pg/text@1']['input'] | null;
@@ -973,6 +989,30 @@ type ContractBase = Omit<
                 readonly weightsUpdatedAt: {
                   readonly nativeType: 'timestamptz';
                   readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: true;
+                };
+                readonly inactivityDays: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 7>;
+                  };
+                };
+                readonly deadlineDate: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly deadlineWeekday: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly deadlineTimeZone: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
                   readonly nullable: true;
                 };
               };
@@ -1911,6 +1951,22 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-temporal@1';
                 };
               };
+              readonly inactivityDays: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly deadlineDate: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly deadlineWeekday: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly deadlineTimeZone: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
             };
             readonly relations: {
               readonly categoryWeights: {
@@ -1959,6 +2015,10 @@ type ContractBase = Omit<
                 readonly installationId: { readonly column: 'installationId' };
                 readonly repoPattern: { readonly column: 'repoPattern' };
                 readonly weightsUpdatedAt: { readonly column: 'weightsUpdatedAt' };
+                readonly inactivityDays: { readonly column: 'inactivityDays' };
+                readonly deadlineDate: { readonly column: 'deadlineDate' };
+                readonly deadlineWeekday: { readonly column: 'deadlineWeekday' };
+                readonly deadlineTimeZone: { readonly column: 'deadlineTimeZone' };
               };
             };
           };

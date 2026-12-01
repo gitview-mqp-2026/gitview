@@ -43,6 +43,7 @@ function TeamContent({ teamId }) {
     const [membersError, setMembersError] = useState(null);
     const [coverageResult, setCoverageResult] = useState(null);
     const [commitsVersion, setCommitsVersion] = useState(0);
+    const [alertsVersion, setAlertsVersion] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [treeResult, setTreeResult] = useState(null);
@@ -79,7 +80,7 @@ function TeamContent({ teamId }) {
             .catch((err) => !controller.signal.aborted && setError(err.message))
             .finally(() => !controller.signal.aborted && setLoading(false));
         return () => controller.abort();
-    }, [teamId, commitsVersion]);
+    }, [teamId, commitsVersion, alertsVersion]);
 
     // A failed lookup still leaves a working breadcrumb link using the course ID.
     const courseID = stats?.courseID;
@@ -344,6 +345,10 @@ function TeamContent({ teamId }) {
                             members={members}
                             membersError={membersError}
                             onShowMember={showMember}
+                            onAlertSettingsSaved={(alertSettings) => {
+                                setStats((current) => ({ ...current, alertSettings }));
+                                setAlertsVersion((version) => version + 1);
+                            }}
                         />
                         <CommitLog
                             {...commitPage}

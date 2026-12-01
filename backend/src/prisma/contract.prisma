@@ -148,6 +148,10 @@ model Course {
   installationId    Int?
   repoPattern       String?
   weightsUpdatedAt  DateTime?
+  inactivityDays    Int           @default(7)
+  deadlineDate      String?
+  deadlineWeekday   Int?
+  deadlineTimeZone  String?
   repositories      Repository[]
   categoryWeights   CourseCategoryWeight[]
 }
