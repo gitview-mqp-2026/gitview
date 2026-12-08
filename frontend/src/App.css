@@ -169,7 +169,12 @@
     }
 }
 
+.team-dashboard {
+    isolation: isolate;
+}
+
 .team-page {
+    position: relative;
     width: 100%;
     max-width: 1560px;
     margin: 0 auto;

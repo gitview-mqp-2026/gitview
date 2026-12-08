@@ -10,6 +10,7 @@ import MembersTab from "../components/MembersTab.jsx";
 import CommitLog from "../components/team/CommitLog.jsx";
 import ContributionCategories from "../components/team/ContributionCategories.jsx";
 import ProjectStructurePanel from "../components/team/ProjectStructurePanel.jsx";
+import TeamAsciiBackground from "../components/team/TeamAsciiBackground.jsx";
 import TeamHeader from "../components/team/TeamHeader.jsx";
 import TeamOverview from "../components/team/TeamOverview.jsx";
 import { teamCrumbs } from "../utils/breadcrumbs.js";
@@ -259,7 +260,7 @@ function TeamContent({ teamId }) {
     };
 
     return (
-        <>
+        <div className="team-dashboard">
             <AppHeader actions={(
                 <div className="nav-account">
                     <Profile />
@@ -306,6 +307,7 @@ function TeamContent({ teamId }) {
             />
 
             <main id="main-content" className="team-page">
+                <TeamAsciiBackground />
                 <TeamHeader
                     stats={stats}
                     loading={loading}
@@ -384,7 +386,7 @@ function TeamContent({ teamId }) {
                     </>)}
                 </div>
             </main>
-        </>
+        </div>
     );
 }
 
