@@ -58,30 +58,44 @@ async function git(args: string[], token?: string): Promise<string> {
   }
 }
 
-const inFlight = new Set<string>();
+type BranchTips = ReturnType<typeof readBranchTips>;
+type AnalysisResult = IngestResult & { name: string; url: string };
+const inFlight = new Map<string, Promise<AnalysisResult>>();
+
+export function advertisedBranchTips(refs: string): BranchTips {
+  return [...refs.matchAll(/^([0-9a-f]+)\trefs\/heads\/(.+)$/gm)]
+    .map(([, tipHash, name]) => ({ name, tipHash }));
+}
+
+export function sameBranchTips(left: BranchTips, right: BranchTips) {
+  const byName = new Map(left.map(({ name, tipHash }) => [name, tipHash]));
+  return left.length === right.length && right.every(({ name, tipHash }) => byName.get(name) === tipHash);
+}
 
 // Pass an installation token to read a private repository the GitHub App can see.
 export async function analyzeRepo(
   input: unknown,
-  opts: { token?: string } = {}
-): Promise<IngestResult & { name: string; url: string }> {
-  const { token } = opts;
+  { token, snapshot }: { token?: string; snapshot?: { teamID: number; branches: BranchTips } } = {}
+): Promise<AnalysisResult> {
   const url = parseRepoUrl(input);
   await assertPublicHost(url);
 
-  if (inFlight.has(url.canonical)) {
+  const pending = inFlight.get(url.canonical);
+  if (pending) {
+    if (snapshot) return pending;
     throw new AnalyzeError(409, 'That repository is already being analyzed.');
   }
-  inFlight.add(url.canonical);
 
-  try {
+  const update = (async () => {
     mkdirSync(REPOS_DIR, { recursive: true });
     const dir = repositoryMirrorPath(url.canonical);
 
     if (existsSync(dir)) {
-      const remoteHead = await git(['ls-remote', '--symref', '--', url.cloneUrl, 'HEAD'], token);
-      await git(['--git-dir', dir, 'fetch', '--quiet', '--atomic', '--prune', url.cloneUrl, '+refs/heads/*:refs/heads/*'], token);
-      const defaultBranch = remoteHead.match(/^ref: refs\/heads\/(.+)\tHEAD$/m)?.[1];
+      const refs = await git(['ls-remote', '--symref', '--', url.cloneUrl, 'HEAD', ...(snapshot ? ['refs/heads/*'] : [])], token);
+      if (!snapshot || !sameBranchTips(readBranchTips(dir), advertisedBranchTips(refs))) {
+        await git(['--git-dir', dir, 'fetch', '--quiet', '--atomic', '--prune', url.cloneUrl, '+refs/heads/*:refs/heads/*'], token);
+      }
+      const defaultBranch = refs.match(/^ref: refs\/heads\/(.+)\tHEAD$/m)?.[1];
       if (defaultBranch) await git(['--git-dir', dir, 'symbolic-ref', 'HEAD', `refs/heads/${defaultBranch}`]);
     } else {
       try {
@@ -92,8 +106,16 @@ export async function analyzeRepo(
       }
     }
 
-    const result = await ingestRepo({ path: dir, name: url.name, url: url.canonical, branches: readBranchTips(dir) });
+    const branches = readBranchTips(dir);
+    const result = snapshot && sameBranchTips(snapshot.branches, branches)
+      ? { teamID: snapshot.teamID, parsed: 0, ingested: 0, alreadyPresent: 0 }
+      : await ingestRepo({ path: dir, name: url.name, url: url.canonical, branches });
     return { ...result, name: url.name, url: url.canonical };
+  })();
+  inFlight.set(url.canonical, update);
+
+  try {
+    return await update;
   } finally {
     inFlight.delete(url.canonical);
   }

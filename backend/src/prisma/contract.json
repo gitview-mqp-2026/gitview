@@ -533,10 +533,38 @@
                   "kind": "scalar"
                 }
               },
+              "deadlineDate": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "deadlineTimeZone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "deadlineWeekday": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "githubOrg": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "inactivityDays": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               },
@@ -627,8 +655,20 @@
                 "courseTerm": {
                   "column": "courseTerm"
                 },
+                "deadlineDate": {
+                  "column": "deadlineDate"
+                },
+                "deadlineTimeZone": {
+                  "column": "deadlineTimeZone"
+                },
+                "deadlineWeekday": {
+                  "column": "deadlineWeekday"
+                },
                 "githubOrg": {
                   "column": "githubOrg"
+                },
+                "inactivityDays": {
+                  "column": "inactivityDays"
                 },
                 "installationId": {
                   "column": "installationId"
@@ -1937,10 +1977,34 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "deadlineDate": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "deadlineTimeZone": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "deadlineWeekday": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
                 "githubOrg": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": true
+                },
+                "inactivityDays": {
+                  "codecId": "pg/int4@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": 7
+                  },
+                  "nativeType": "int4",
+                  "nullable": false
                 },
                 "installationId": {
                   "codecId": "pg/int4@1",
@@ -2688,7 +2752,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "397eec512506fb6fe9c821dc5d82401fcb2667d09b099ecc02689d11cd2f6b9a"
+    "storageHash": "81fdde180c5d7be5713b8106ba0f1a7276eb132fbd0622ca0b1fc8e2c2bebc78"
   },
   "capabilities": {
     "postgres": {

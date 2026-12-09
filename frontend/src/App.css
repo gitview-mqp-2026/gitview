@@ -169,7 +169,12 @@
     }
 }
 
+.team-dashboard {
+    isolation: isolate;
+}
+
 .team-page {
+    position: relative;
     width: 100%;
     max-width: 1560px;
     margin: 0 auto;
@@ -419,8 +424,100 @@
 }
 
 .team-alerts .overview-card-header {
+    align-items: center;
+    flex-wrap: wrap;
     padding-bottom: var(--space-3);
     border-bottom: 0;
+}
+
+.alert-settings-toggle,
+.alert-settings-actions button {
+    min-height: var(--control-height-touch);
+}
+
+.alert-settings-dialog {
+    margin: auto;
+    width: min(22rem, calc(100% - var(--space-8)));
+    max-height: calc(100dvh - var(--space-8));
+    overflow-y: auto;
+    padding: var(--space-5);
+    color: var(--popover-foreground);
+    background: var(--popover);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-lg);
+}
+
+.alert-settings-dialog::backdrop {
+    background: var(--dialog-overlay);
+}
+
+.alert-settings-form {
+    display: grid;
+    gap: var(--space-4);
+}
+
+.alert-settings-form h2 {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-xl);
+    font-weight: 700;
+}
+
+.alert-settings-form fieldset,
+.alert-settings-form label {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.alert-settings-form label {
+    color: var(--foreground);
+    font-size: var(--text-sm);
+    font-weight: 650;
+}
+
+.alert-settings-form input,
+.alert-settings-form select {
+    width: 100%;
+    min-width: 0;
+}
+
+.alert-settings-slider-label {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.alert-settings-form input[type="range"] {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    accent-color: var(--ring);
+}
+
+.alert-settings-form p,
+.alert-settings-status {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+}
+
+.alert-settings-form [role="alert"] {
+    color: var(--destructive-foreground);
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+}
+
+.alert-settings-status {
+    margin-bottom: var(--space-2);
+}
+
+.alert-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
 }
 
 .alert-view-switch {
@@ -1929,6 +2026,7 @@
 
 .add-course > button,
 .popup-actions > button[type="submit"],
+.alert-settings-actions > button[type="submit"],
 .weights-actions > button[type="submit"],
 .analyze-repo > button[type="submit"],
 .roster-popup-actions > button[type="submit"] {

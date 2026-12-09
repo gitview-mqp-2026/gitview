@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { buildTeamAlerts } from './alerts.js';
 import { gitLogArgs, parseGitLogOutput, readBranchCommitHashes, readBranchTips, readGitLog, renamedPath } from './gitLog.js';
 import { filePaths, readRepositoryTreeFromMirror } from './repositoryTree.js';
 
@@ -202,4 +203,36 @@ test('branch history includes unmerged work once and the tree matches the select
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('feature-only activity clears inactivity and counts once on deadline day', () => {
+  withRepo((dir) => {
+    writeFileSync(join(dir, 'main.txt'), 'Shared work\n');
+    git(dir, 'add', 'main.txt');
+    git(dir, 'commit', '--quiet', '--date=2026-11-01T12:00:00Z', '-m', 'Old main commit');
+
+    const students = [{ userID: 1, displayName: 'Test Author' }];
+    const nowMs = Date.parse('2026-11-10T12:00:00Z');
+    const alertsFor = (tips: string[]) => buildTeamAlerts(students, readGitLog(dir, undefined, tips).map((commit) => ({
+      commitHash: commit.commitHash,
+      studentID: 1,
+      dateTime: { epochMilliseconds: commit.committedAtMs },
+      isMerge: Number(commit.parentHashes.length > 1),
+    })), { nowMs });
+    const [main] = readBranchTips(dir);
+
+    git(dir, 'switch', '--quiet', '-c', 'feature/student-work');
+    writeFileSync(join(dir, 'feature.txt'), 'Work in progress\n');
+    git(dir, 'add', 'feature.txt');
+    git(dir, 'commit', '--quiet', '--date=2026-11-09T12:00:00Z', '-m', 'Unmerged work');
+    git(dir, 'branch', 'feature/same-commit');
+    git(dir, 'switch', '--quiet', 'main');
+
+    const branches = readBranchTips(dir);
+    assert.equal(branches.find((branch) => branch.name === 'main')?.tipHash, main.tipHash);
+    assert.deepEqual(alertsFor([main.tipHash]).map((alert) => alert.type), ['inactivity']);
+    assert.deepEqual(alertsFor(branches.map((branch) => branch.tipHash)).map(({ type, detail }) => ({ type, detail })), [
+      { type: 'deadline', detail: '1 commit made on a Monday deadline' },
+    ]);
+  });
 });

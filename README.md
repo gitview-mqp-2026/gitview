@@ -185,7 +185,7 @@ sign-ups in Auth0.
 
 Repositories can be added in two ways. Both store the same canonical repository URL, so they land on one `Repository` row.
 
-- **In the app:** use **Analyze Repo** or the course's **Ingest** action. GitView fetches all remote branches and records each commit hash once. On the team dashboard, **Branch view** switches the commit log and project structure, including for existing local mirrors. Run analysis to include branch-only work in team totals and alerts, and to fetch new pushes.
+- **In the app:** opening a team dashboard checks every remote branch and indexes new pushes before loading team totals and alerts. If the check fails, the dashboard shows the last indexed activity. **Analyze Repo** and the course's **Ingest** action also fetch all remote branches. GitView records each commit hash once. **Branch view** switches the commit log and project structure.
 - **From the command line:** ingest a local clone's git log:
 
   ```bash

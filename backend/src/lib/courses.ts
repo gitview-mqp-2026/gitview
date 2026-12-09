@@ -124,6 +124,16 @@ async function installationFor(course: { courseID: number; githubOrg?: string | 
   return id;
 }
 
+export async function refreshTeamRepository(teamID: number) {
+  const repo = await db.orm.public.Repository.where({ teamID }).first();
+  if (!repo) throw new CourseError(404, 'Repository not found.');
+  const token = repo.githubRepoId && repo.courseID != null
+    ? await installationToken(await installationFor(await courseById(repo.courseID)), [Number(repo.githubRepoId)])
+    : undefined;
+  const branches = await db.orm.public.RepositoryBranch.where({ teamID }).select('name', 'tipHash').all();
+  return analyzeRepo(repo.url, { token, snapshot: { teamID, branches } });
+}
+
 // Pulls the repos the App can see in the course's org, keeps the ones whose name matches the course
 // pattern, and links each to the course. Repos that stop matching are left as they are.
 export async function syncCourse(courseID: number): Promise<SyncResult> {

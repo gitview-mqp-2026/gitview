@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTeamAlerts, INACTIVITY_DAYS, reconcileAlertRows } from './alerts.js';
+import { buildTeamAlerts, reconcileAlertRows } from './alerts.js';
+import { alertSettingsForCourse, DEFAULT_ALERT_SETTINGS, parseAlertSettings } from './alertSettings.js';
 import { contributionIndex, type CategoryWeights } from './contribution.js';
 import { categoryResolver } from './fileLabels.js';
 
@@ -23,7 +24,6 @@ test('buildTeamAlerts derives inactivity and Monday deadline activity from commi
     { nowMs: Date.parse('2026-11-10T12:00:00Z') },
   );
 
-  assert.equal(INACTIVITY_DAYS, 7);
   assert.deepEqual(alerts, [
     {
       type: 'inactivity',
@@ -83,7 +83,7 @@ test('inactivity keeps its row across refreshes, archives on recovery, and can r
   const resolved = reconcileAlertRows(stored, recovered, [firstCommit, recoveryCommit]);
   assert.deepEqual(resolved.archive, [42]);
   assert.deepEqual(resolved.archivedAlerts, [
-    { alertID: 42, studentID: 7, commitHash: 'first', detail: 'Went at least 7 days without a commit', evidenceAt: '2026-11-03T12:00:00.000Z' },
+    { alertID: 42, studentID: 7, commitHash: 'first', detail: 'Commit inactivity', evidenceAt: '2026-11-03T12:00:00.000Z' },
   ]);
 
   const recurrence = buildTeamAlerts(students, [firstCommit, recoveryCommit], { nowMs: Date.parse('2026-11-25T12:00:00Z') });
@@ -100,6 +100,55 @@ test('inactivity keeps its row across refreshes, archives on recovery, and can r
   const backfilled = { ...firstCommit, commitHash: 'backfilled', dateTime: instant('2026-11-04T12:00:00Z') };
   const revised = reconcileAlertRows(stored, recurrence, [firstCommit, backfilled, recoveryCommit]);
   assert.deepEqual(revised, { archive: [], update: [{ alertID: 42, commitHash: 'recent' }], create: [], archivedAlerts: [] });
+});
+
+test('course settings change inactivity and count commits on each occurrence of the chosen local weekday', () => {
+  const settings = { inactivityDays: 2, deadlineWeekday: 7, deadlineTimeZone: 'America/New_York' };
+  assert.deepEqual(alertSettingsForCourse({ ...settings, deadlineWeekday: null, deadlineDate: '2026-11-01' }), settings);
+  assert.deepEqual(alertSettingsForCourse({ ...DEFAULT_ALERT_SETTINGS, deadlineWeekday: null, deadlineDate: null }), DEFAULT_ALERT_SETTINGS);
+  assert.deepEqual(parseAlertSettings(settings), { settings });
+  assert.deepEqual(parseAlertSettings(DEFAULT_ALERT_SETTINGS), { settings: DEFAULT_ALERT_SETTINGS });
+  for (const invalid of [
+    { inactivityDays: 0 },
+    { inactivityDays: 1.5 },
+    { deadlineWeekday: 0 },
+    { deadlineWeekday: 8 },
+    { deadlineWeekday: 'Sunday' },
+    { deadlineTimeZone: 'Invalid/Zone' },
+  ]) {
+    assert.ok('error' in parseAlertSettings({ ...settings, ...invalid }));
+  }
+
+  // Daylight saving ends on this date, making the local date 25 hours long.
+  const stamps = [
+    ['before', '2026-11-01T03:59:59Z'],
+    ['start', '2026-11-01T04:00:00Z'],
+    ['last', '2026-11-02T04:59:59Z'],
+    ['after', '2026-11-02T05:00:00Z'],
+    ['next', '2026-11-08T05:00:00Z'],
+  ];
+  const commits = stamps.map(([commitHash, dateTime]) => ({
+    commitHash, studentID: 1, dateTime: instant(dateTime), isMerge: 0,
+  }));
+  const students = [{ userID: 1, displayName: 'Ada' }];
+  const nowMs = Date.parse('2026-11-04T05:00:00Z');
+  const alerts = buildTeamAlerts(students, commits, { nowMs, settings });
+  assert.deepEqual(alerts.map(({ type, commitHash, detail }) => ({ type, commitHash, detail })), [
+    { type: 'inactivity', commitHash: 'after', detail: 'No commits in 2 days' },
+    { type: 'deadline', commitHash: 'last', detail: '2 commits made on a Sunday deadline' },
+  ]);
+  const stricter = buildTeamAlerts(students, commits, { nowMs, settings: { ...settings, inactivityDays: 3 } });
+  assert.deepEqual(stricter.map((alert) => alert.type), ['deadline']);
+  // At the start of the next Sunday, last week's late commits belong to a separate deadline.
+  const nextWeek = buildTeamAlerts(students, commits, { nowMs: Date.parse('2026-11-08T05:00:00Z'), settings });
+  assert.deepEqual(nextWeek.map(({ type, commitHash, detail }) => ({ type, commitHash, detail })), [
+    { type: 'deadline', commitHash: 'next', detail: '1 commit made on a Sunday deadline' },
+  ]);
+  const changes = reconcileAlertRows([
+    { alertID: 42, alertType: 'deadline', alertStatus: 'active', studentID: 1, commitHash: 'last' },
+  ], nextWeek, commits, settings);
+  assert.deepEqual(changes.archive, [42]);
+  assert.ok(changes.create.some((alert) => alert.alertType === 'deadline' && alert.commitHash === 'next'));
 });
 
 test('old Monday activity expires, while a new evidence commit keeps an ongoing contribution alert active', () => {

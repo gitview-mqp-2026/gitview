@@ -1,9 +1,10 @@
+import { Temporal } from 'temporal-polyfill';
+import { DEFAULT_ALERT_SETTINGS, type AlertSettings } from './alertSettings.js';
 import { MIN_TEAM_LINES, THRESHOLDS, type MemberContribution, type TeamContribution } from './contribution.js';
 import { FILE_CATEGORIES } from './fileLabels.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const INACTIVITY_DAYS = 7;
-const DEADLINE_LOOKBACK_DAYS = 7;
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MIN_CORE_WEIGHT = Math.floor(100 / FILE_CATEGORIES.length);
 
 interface StudentRow {
@@ -47,8 +48,8 @@ type AlertSignal = AlertDetails & {
 export type TeamAlert = AlertSignal & { message: string };
 
 const ARCHIVED_ALERT_DETAILS = {
-  inactivity: `Went at least ${INACTIVITY_DAYS} days without a commit`,
-  deadline: 'Commits on a Monday deadline',
+  inactivity: 'Commit inactivity',
+  deadline: 'Commits on a deadline date',
   'below-team-average': 'Fair Share Index below the team average',
   'insufficient-core-work': 'Insufficient work in higher-weight contribution categories',
 } satisfies Record<TeamAlert['type'], string>;
@@ -64,13 +65,34 @@ function activeAlertRows(alerts: readonly TeamAlert[]) {
 
 type StoredAlert = Omit<ReturnType<typeof activeAlertRows>[number], 'alertType'> & { alertID: number; alertType: string };
 
-export function reconcileAlertRows(stored: readonly StoredAlert[], alerts: readonly TeamAlert[], commits: readonly CommitRow[]) {
+function localDate(timeMs: number, timeZone: string) {
+  return Temporal.Instant.fromEpochMilliseconds(timeMs).toZonedDateTimeISO(timeZone).toPlainDate();
+}
+
+function deadlineWindow({ deadlineWeekday, deadlineTimeZone }: AlertSettings, nowMs: number) {
+  const timeZone = deadlineTimeZone ?? 'UTC';
+  const today = localDate(nowMs, timeZone);
+  const date = today.subtract({ days: (today.dayOfWeek - deadlineWeekday + 7) % 7 });
+  return {
+    start: date.toZonedDateTime(timeZone).epochMilliseconds,
+    end: date.add({ days: 1 }).toZonedDateTime(timeZone).epochMilliseconds,
+  };
+}
+
+export function reconcileAlertRows(
+  stored: readonly StoredAlert[],
+  alerts: readonly TeamAlert[],
+  commits: readonly CommitRow[],
+  settings = DEFAULT_ALERT_SETTINGS,
+) {
   const key = (row: Pick<StoredAlert, 'studentID' | 'alertType'>) => `${row.studentID}:${row.alertType}`;
   const pending = new Map(activeAlertRows(alerts).map((row) => [key(row), row]));
   const commitTimes = new Map(commits.map((commit) => [commit.commitHash, commit.dateTime.epochMilliseconds]));
   const archive: number[] = [];
   const update: { alertID: number; commitHash: string }[] = [];
   const archivedAlerts = [];
+  const inactivityMs = settings.inactivityDays * DAY_MS;
+  const timeZone = settings.deadlineTimeZone ?? 'UTC';
 
   for (const row of stored) {
     const type = Object.keys(ARCHIVED_ALERT_DETAILS).find((type): type is TeamAlert['type'] => type === row.alertType);
@@ -82,11 +104,14 @@ export function reconcileAlertRows(stored: readonly StoredAlert[], alerts: reado
       const currentTime = current && commitTimes.get(current.commitHash);
       // A backfilled commit inside the original window changes its evidence without proving a separate gap.
       const newGap = type === 'inactivity' && evidenceTime !== undefined && currentTime !== undefined
-        && currentTime >= evidenceTime + INACTIVITY_DAYS * DAY_MS
+        && currentTime >= evidenceTime + inactivityMs
         && !commits.some((commit) => commit.studentID === row.studentID
           && commit.dateTime.epochMilliseconds > evidenceTime
-          && commit.dateTime.epochMilliseconds < evidenceTime + INACTIVITY_DAYS * DAY_MS);
-      if (current && !newGap) {
+          && commit.dateTime.epochMilliseconds < evidenceTime + inactivityMs);
+      const newDeadline = type === 'deadline' && evidenceTime !== undefined && currentTime !== undefined
+        && evidenceTime !== currentTime
+        && !localDate(evidenceTime, timeZone).equals(localDate(currentTime, timeZone));
+      if (current && !newGap && !newDeadline) {
         pending.delete(key(row));
         if (row.commitHash !== current.commitHash) update.push({ alertID: row.alertID, commitHash: current.commitHash });
         continue;
@@ -153,7 +178,8 @@ function contributionAlerts(
 export function buildTeamAlerts(
   students: StudentRow[],
   commits: CommitRow[],
-  { nowMs = Date.now(), contribution }: { nowMs?: number; contribution?: TeamContribution } = {},
+  { nowMs = Date.now(), contribution, settings = DEFAULT_ALERT_SETTINGS }:
+    { nowMs?: number; contribution?: TeamContribution; settings?: AlertSettings } = {},
 ): TeamAlert[] {
   const commitsByStudent = new Map<number, CommitRow[]>();
   let latestTeamCommit: CommitRow | undefined;
@@ -168,6 +194,8 @@ export function buildTeamAlerts(
   }
 
   const alerts: AlertSignal[] = [];
+  const deadline = deadlineWindow(settings, nowMs);
+  const weekday = WEEKDAYS[settings.deadlineWeekday - 1];
   for (const student of students) {
     const studentCommits = commitsByStudent.get(student.userID) ?? [];
     const latest = studentCommits.reduce<CommitRow | undefined>((newest, commit) =>
@@ -182,22 +210,21 @@ export function buildTeamAlerts(
     }
     if (!latest) continue;
     const daysInactive = Math.floor((nowMs - latest.dateTime.epochMilliseconds) / DAY_MS);
-    if (daysInactive >= INACTIVITY_DAYS) {
+    if (daysInactive >= settings.inactivityDays) {
       alerts.push({
         type: 'inactivity',
         studentID: student.userID,
         commitHash: latest.commitHash,
         daysInactive,
-        severity: daysInactive >= INACTIVITY_DAYS * 2 ? 'high' : 'medium',
+        severity: daysInactive >= settings.inactivityDays * 2 ? 'high' : 'medium',
         detail: `No commits in ${daysInactive} days`,
       });
     }
 
-    // shortcut: Monday means UTC, use the course deadline and timezone when configurable.
-    const deadlineCommits = studentCommits.filter(
-      (commit) => commit.dateTime.epochMilliseconds > nowMs - DEADLINE_LOOKBACK_DAYS * DAY_MS
-        && new Date(commit.dateTime.epochMilliseconds).getUTCDay() === 1,
-    );
+    const deadlineCommits = studentCommits.filter((commit) => {
+      const time = commit.dateTime.epochMilliseconds;
+      return time >= deadline.start && time < deadline.end;
+    });
     if (deadlineCommits.length === 0) continue;
 
     const latestDeadlineCommit = deadlineCommits.reduce((newest, commit) =>
@@ -215,7 +242,7 @@ export function buildTeamAlerts(
       commitCount: deadlineCommits.length,
       mergeCount,
       severity: 'low',
-      detail: `${deadlineCommits.length} ${commitWord} made on a Monday deadline${mergeDetail}`,
+      detail: `${deadlineCommits.length} ${commitWord} made on a ${weekday} deadline${mergeDetail}`,
     });
   }
 

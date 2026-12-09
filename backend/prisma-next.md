@@ -1,3 +1,5 @@
+back
+
 # Welcome to Prisma Next!
 
 Prisma Next lets you query your database in simple, easy-to-read TypeScript. Define what your data looks like, and Prisma Next gives you a fully typed client — with autocomplete for every table, column, and relation.
@@ -83,13 +85,13 @@ npx prisma migration status    # Show migration status
 
 ### Files
 
-| File | Purpose |
-|---|---|
-| [`src/prisma/contract.prisma`](src/prisma/contract.prisma) | Your data contract — define your models here |
-| [`prisma.config.ts`](prisma.config.ts) | CLI configuration |
-| [`src/prisma/db.ts`](src/prisma/db.ts) | Database client — `import { db } from './src/prisma/db'` |
-| `src/prisma/contract.json` | Compiled contract (generated) |
-| `src/prisma/contract.d.ts` | Contract types (generated) |
+| File                                                        | Purpose                                                     |
+| ----------------------------------------------------------- | ----------------------------------------------------------- |
+| [`src/prisma/contract.prisma`](src/prisma/contract.prisma) | Your data contract — define your models here               |
+| [`prisma.config.ts`](prisma.config.ts)                     | CLI configuration                                           |
+| [`src/prisma/db.ts`](src/prisma/db.ts)                     | Database client — `import { db } from './src/prisma/db'` |
+| `src/prisma/contract.json`                                | Compiled contract (generated)                               |
+| `src/prisma/contract.d.ts`                                | Contract types (generated)                                  |
 
 ### Workflow
 

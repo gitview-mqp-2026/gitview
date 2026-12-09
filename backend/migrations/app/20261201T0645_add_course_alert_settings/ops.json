@@ -1,0 +1,128 @@
+[
+  {
+    "id": "column.public.course.deadlineDate",
+    "label": "Add column \"deadlineDate\" to \"course\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deadlineDate",
+        "table": "course"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deadlineDate\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "course",
+          "deadlineDate"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deadlineDate\"",
+        "sql": "ALTER TABLE \"public\".\"course\" ADD COLUMN \"deadlineDate\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deadlineDate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "course",
+          "deadlineDate"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.course.deadlineTimeZone",
+    "label": "Add column \"deadlineTimeZone\" to \"course\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deadlineTimeZone",
+        "table": "course"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deadlineTimeZone\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "course",
+          "deadlineTimeZone"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deadlineTimeZone\"",
+        "sql": "ALTER TABLE \"public\".\"course\" ADD COLUMN \"deadlineTimeZone\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deadlineTimeZone\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "course",
+          "deadlineTimeZone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.course.inactivityDays",
+    "label": "Add column \"inactivityDays\" to \"course\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "inactivityDays",
+        "table": "course"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"inactivityDays\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "course",
+          "inactivityDays"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"inactivityDays\"",
+        "sql": "ALTER TABLE \"public\".\"course\" ADD COLUMN \"inactivityDays\" int4 DEFAULT 7 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"inactivityDays\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "course",
+          "inactivityDays"
+        ]
+      }
+    ]
+  }
+]

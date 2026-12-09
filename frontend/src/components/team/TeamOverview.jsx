@@ -10,7 +10,7 @@ import { withMemberQualifiers } from "../../utils/teamMembers.js";
 
 const OVERVIEW_MEMBER_LIMIT = 5;
 
-function TeamOverview({ error, loading, stats, members, membersError, onShowMember }) {
+function TeamOverview({ error, loading, stats, members, membersError, onShowMember, onAlertSettingsSaved }) {
     // People who share a display name get a "Member <id>" qualifier. `members` below is the /members list with
     // commit counts; both are keyed by the same student id, so the qualifiers apply to it as well as to alerts.
     const qualifiedMembers = withMemberQualifiers(stats?.teamMembers ?? []);
@@ -57,6 +57,9 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                     membersById={membersById}
                     loading={loading}
                     error={error}
+                    courseId={stats?.courseID}
+                    settings={stats?.alertSettings}
+                    onSettingsSaved={onAlertSettingsSaved}
                 />
 
                 <article className="overview-card">

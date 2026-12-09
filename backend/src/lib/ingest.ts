@@ -56,6 +56,7 @@ async function syncBranches(teamID: number, cwd: string, branches: ReturnType<ty
   const ingestedAt = Temporal.Now.instant();
 
   await db.transaction(async (tx) => {
+    await lockTeamTags(tx, teamID);
     const stored = await tx.orm.public.RepositoryBranch.where({ teamID }).all();
     for (const branch of branches) {
       const hashes = readBranchCommitHashes(cwd, branch.tipHash);
