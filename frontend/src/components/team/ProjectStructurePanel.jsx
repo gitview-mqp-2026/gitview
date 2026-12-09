@@ -3,7 +3,7 @@ import RepositoryTree from "../RepositoryTree.jsx";
 import LabelingCoverage from "./LabelingCoverage.jsx";
 import { X } from "lucide-react";
 
-const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary:first-child, [tabindex]:not([tabindex='-1'])";
 
 function ProjectStructurePanel({
     branch,
@@ -25,16 +25,18 @@ function ProjectStructurePanel({
     const [hasOpened, setHasOpened] = useState(false);
 
     useEffect(() => {
-        if (isOpen) {
-            setHasOpened(true);
-            closeButtonRef.current?.focus();
-        }
+        if (!isOpen) return;
+
+        setHasOpened(true);
+        closeButtonRef.current?.focus({ preventScroll: true });
     }, [isOpen]);
 
     const keepFocusInside = (event) => {
         if (event.key !== "Tab") return;
 
-        const controls = [...(panelRef.current?.querySelectorAll(FOCUSABLE) ?? [])];
+        const controls = [...panelRef.current.querySelectorAll(FOCUSABLE)].filter((control) =>
+            control.getClientRects().length > 0 && !control.closest("details:not([open]) > :not(summary)"),
+        );
         if (controls.length === 0) return;
 
         const first = controls[0];

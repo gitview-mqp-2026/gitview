@@ -1,10 +1,4 @@
-import {
-    Bell,
-    CircleAlert,
-    GitCommitHorizontal,
-    GitPullRequest,
-    Users,
-} from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import TeamAlerts from "./TeamAlerts.jsx";
 import { withMemberQualifiers } from "../../utils/teamMembers.js";
 
@@ -16,9 +10,9 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
     const qualifiedMembers = withMemberQualifiers(stats?.teamMembers ?? []);
     const membersById = new Map(qualifiedMembers.map((member) => [member.userID, member]));
     const metrics = [
-        { label: "Commits", value: stats?.commits, icon: GitCommitHorizontal },
-        { label: "PRs merged", value: stats?.prsMerged, icon: GitPullRequest },
-        { label: "Active alerts", value: stats?.alerts.length, icon: Bell },
+        { label: "Commits", value: stats?.commits },
+        { label: "PRs merged", value: stats?.prsMerged },
+        { label: "Active alerts", value: stats?.alerts.length },
     ];
 
     return (
@@ -30,23 +24,21 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                 </div>
             )}
 
-            <h2 className="team-summary-heading">Repository summary · All branches</h2>
-            <section className="stats-overview" aria-label="Repository statistics across all branches" aria-busy={loading}>
-                {metrics.map(({ label, value, icon: Icon }) => (
-                    <article className="stat-card" key={label}>
-                        <div className="stat-card-header">
-                            <span>{label}</span>
-                            <Icon size={18} aria-hidden="true" />
+            <section aria-labelledby="team-summary-heading" aria-busy={loading}>
+                <h2 className="team-summary-heading" id="team-summary-heading">
+                    Repository summary <span>· All branches</span>
+                </h2>
+                <dl className="stats-overview">
+                    {metrics.map(({ label, value }) => (
+                        <div className="team-stat" key={label}>
+                            <dt>{label}</dt>
+                            <dd>
+                                {loading ? <span className="skeleton stat-skeleton" aria-hidden="true" />
+                                    : error || !stats ? "—" : value.toLocaleString()}
+                            </dd>
                         </div>
-                        {loading ? (
-                            <span className="skeleton stat-skeleton" aria-hidden="true" />
-                        ) : (
-                            <strong>
-                                {error || !stats ? "—" : value}
-                            </strong>
-                        )}
-                    </article>
-                ))}
+                    ))}
+                </dl>
             </section>
 
             <section className="two-columns">
@@ -64,7 +56,7 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
 
                 <article className="overview-card">
                     <header className="overview-card-header">
-                        <h2><Users size={19} aria-hidden="true" /> Members</h2>
+                        <h2>Members</h2>
                         {!loading && !error && (
                             <span className="status-badge">{stats?.teamMembers.length ?? 0}</span>
                         )}
@@ -84,22 +76,21 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                             <div className="empty-state">No members assigned</div>
                         )}
                         {!loading && !error && (members ?? []).slice(0, OVERVIEW_MEMBER_LIMIT).map((member) => (
-                            <div className="member" key={member.userID}>
+                            <button type="button" className="member member-link" key={member.userID}
+                                onClick={() => onShowMember(member.userID)}>
                                 <span className="member-avatar" aria-hidden="true">
                                     {member.name.trim().charAt(0).toUpperCase() || "?"}
                                 </span>
                                 <span className="member-copy">
-                                    <button type="button" className="member-link" onClick={() => onShowMember(member.userID)}>
-                                        {member.name}
-                                    </button>
+                                    <span>{member.name}</span>
                                     {membersById.get(member.userID)?.qualifier && (
                                         <small>{membersById.get(member.userID).qualifier}</small>
                                     )}
                                 </span>
                                 <span className="member-quick-stats">
-                                    {member.commits} {member.commits === 1 ? "commit" : "commits"} · {member.prsMerged} {member.prsMerged === 1 ? "PR" : "PRs"}
+                                    {member.commits.toLocaleString()} {member.commits === 1 ? "commit" : "commits"} · {member.prsMerged.toLocaleString()} {member.prsMerged === 1 ? "PR" : "PRs"}
                                 </span>
-                            </div>
+                            </button>
                         ))}
                         {!loading && !error && (members?.length ?? 0) > OVERVIEW_MEMBER_LIMIT && (
                             <button type="button" className="member-link member-view-all" onClick={() => onShowMember(null)}>

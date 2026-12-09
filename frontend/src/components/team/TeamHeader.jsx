@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown, ExternalLink, GitBranch } from "lucide-react";
+import TeamAsciiBackground from "./TeamAsciiBackground.jsx";
 
 function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
     const [open, setOpen] = useState(false);
@@ -73,7 +74,7 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
         <div className="team-branch-picker">
             <span id="team-branch-label" className="activity-range">
                 <GitBranch size={16} aria-hidden="true" />
-                Branch view
+                Branch
             </span>
             <div className="team-branch-control" ref={control}>
                 <button
@@ -83,6 +84,7 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
                     ref={trigger}
                     disabled={disabled}
                     aria-labelledby="team-branch-label team-branch"
+                    aria-describedby="team-branch-scope"
                     aria-haspopup="listbox"
                     aria-expanded={visible}
                     aria-controls={visible ? "team-branch-options" : undefined}
@@ -126,6 +128,7 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
                     </div>
                 )}
             </div>
+            <span id="team-branch-scope">Commit log and project structure</span>
             {catalog?.error ? (
                 <span role="alert">Could not load branches. {catalog.error}</span>
             ) : catalog && !catalog.branches.length ? (
@@ -141,6 +144,7 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
 function TeamHeader({ branch, catalog, loading, onBranchChange, savingLabels, stats, activityRefresh }) {
     return (
         <section className="team-header">
+            <TeamAsciiBackground />
             <div className="team-heading">
                 <Link
                     to={stats?.courseID ? `/course/${stats.courseID}` : "/"}

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Bell, CheckCircle2, ChevronRight, Settings } from "lucide-react";
+import { CheckCircle2, ChevronRight, Settings } from "lucide-react";
 import { requestJson } from "../../utils/requestJson.js";
 
 const PRIORITY = { high: 3, medium: 2, low: 1 };
@@ -64,7 +64,7 @@ function TeamAlerts({ alerts, archivedAlerts, membersById, loading, error, cours
     return (
         <article className="overview-card team-alerts">
             <header className="overview-card-header">
-                <h2><Bell size={19} aria-hidden="true" /> Alerts</h2>
+                <h2>Alerts</h2>
                 {courseId && settings && !error && (
                     <button
                         type="button"

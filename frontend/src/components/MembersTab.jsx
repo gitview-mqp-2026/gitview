@@ -86,8 +86,8 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
             </button>
 
             <dl className="member-stats">
-                <div><dt>Commits</dt><dd>{member.commits}</dd></div>
-                <div><dt>PRs merged</dt><dd>{member.prsMerged}</dd></div>
+                <div><dt>Commits</dt><dd>{member.commits.toLocaleString()}</dd></div>
+                <div><dt>PRs merged</dt><dd>{member.prsMerged.toLocaleString()}</dd></div>
                 <div>
                     <dt>Fair-Share Index</dt>
                     <dd title={contributionDescription(member.contribution)}>
@@ -116,7 +116,9 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
                                     className="status-badge"
                                     title="Merge commits are listed here but not counted in the Commits stat above."
                                 >
-                                    {mergeTotal > 0 ? `${total - mergeTotal} commits · ${mergeTotal} merges` : `${total} commits`}
+                                    {mergeTotal > 0
+                                        ? `${total - mergeTotal} commits · ${mergeTotal} ${mergeTotal === 1 ? "merge" : "merges"}`
+                                        : `${total} commits`}
                                 </span>
                             )}
                         </header>
@@ -151,7 +153,9 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
 function MembersTab({ teamId, members, loading, error, expandedId, onExpandedChange, commitsVersion }) {
     const openCard = useRef(null);
     useEffect(() => {
-        openCard.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+        if (!openCard.current) return;
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        openCard.current.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" });
     }, [expandedId, members]);
 
     if (error) {

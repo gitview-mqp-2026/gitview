@@ -1,48 +1,64 @@
 import CategoryBadge from "./CategoryBadge.jsx";
 
-// One member's commits, paginated and tagged like the team commit log. There is no Author column because every
-// row belongs to the same person.
-function CommitTable({ rows, total, emptyMessage = "No commits found.", label = "Commits" }) {
+function CommitCategories({ tags }) {
     return (
-        <div
-            className="table-scroll"
-            role="region"
-            aria-label={label}
-            tabIndex={total > 0 ? 0 : undefined}
-        >
-            <table className="categories-table commit-table member-commit-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Hash</th>
-                        <th scope="col">Subject</th>
-                        <th scope="col">Date</th>
-                        <th scope="col">Categories from files</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {total === 0 ? (
+        <div className="commit-tag-summary">
+            {tags.map((tag) => <CategoryBadge key={tag} category={tag} />)}
+            {tags.length === 0 && <span className="empty-category">None</span>}
+        </div>
+    );
+}
+
+function CommitDate({ dateTime }) {
+    return <time dateTime={dateTime}>{new Date(dateTime).toLocaleDateString()}</time>;
+}
+
+function CommitTable({ rows, total, emptyMessage, label, showAuthor = false }) {
+    if (total === 0) return <p className="commit-empty">{emptyMessage}</p>;
+
+    return (
+        <div className="commit-history">
+            <div className="table-scroll commit-table-view" role="region" aria-label={label} tabIndex={0}>
+                <table className="categories-table commit-table">
+                    <thead>
                         <tr>
-                            <td colSpan={4} className="table-empty">{emptyMessage}</td>
+                            <th scope="col">Subject</th>
+                            {showAuthor && <th scope="col">Author</th>}
+                            <th scope="col">Date</th>
+                            <th scope="col">Hash</th>
+                            <th scope="col">Categories from files</th>
                         </tr>
-                    ) : (
-                        rows.map((commit) => (
+                    </thead>
+                    <tbody>
+                        {rows.map((commit) => (
                             <tr key={commit.commitHash}>
-                                <td><code>{commit.commitHash.slice(0, 7)}</code></td>
                                 <td className="commit-subject">{commit.commitSubject}</td>
-                                <td>{new Date(commit.dateTime).toLocaleDateString()}</td>
-                                <td className="commit-tags-cell">
-                                    <div className="commit-tag-summary">
-                                        {(commit.tags ?? []).map((tag) => (
-                                            <CategoryBadge key={tag} category={tag} />
-                                        ))}
-                                        {(commit.tags ?? []).length === 0 && <span className="empty-category">None</span>}
-                                    </div>
-                                </td>
+                                {showAuthor && <td>{commit.author}</td>}
+                                <td><CommitDate dateTime={commit.dateTime} /></td>
+                                <td><code>{commit.commitHash.slice(0, 7)}</code></td>
+                                <td className="commit-tags-cell"><CommitCategories tags={commit.tags ?? []} /></td>
                             </tr>
-                        ))
-                    )}
-                </tbody>
-            </table>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+
+            <ol className="commit-mobile-list" aria-label={label} role="list">
+                {rows.map((commit) => (
+                    <li className="commit-mobile-row" key={commit.commitHash}>
+                        <p className="commit-mobile-subject">{commit.commitSubject}</p>
+                        <div className="commit-mobile-meta">
+                            {showAuthor && <span><span className="sr-only">Author </span>{commit.author}</span>}
+                            <CommitDate dateTime={commit.dateTime} />
+                            <code>{commit.commitHash.slice(0, 7)}</code>
+                        </div>
+                        <dl className="commit-mobile-categories">
+                            <dt>File categories</dt>
+                            <dd><CommitCategories tags={commit.tags ?? []} /></dd>
+                        </dl>
+                    </li>
+                ))}
+            </ol>
         </div>
     );
 }
