@@ -67,6 +67,7 @@ export function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) 
 
     const visible = open && !disabled;
     const branchLabel = (name) => name === catalog?.defaultBranch ? `${name} (default)` : name;
+    const selectedLabel = branch ? branchLabel(branch) : catalog ? "No branch selected" : "Loading branches…";
 
     return (
         <div className="team-branch-picker">
@@ -77,6 +78,7 @@ export function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) 
                     type="button"
                     ref={trigger}
                     disabled={disabled}
+                    aria-label={`Branch ${selectedLabel}`}
                     aria-describedby="team-branch-scope"
                     aria-haspopup="listbox"
                     aria-expanded={visible}
@@ -91,8 +93,8 @@ export function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) 
                 >
                     <GitBranch size={16} aria-hidden="true" />
                     <span className="team-branch-value" title={branch || undefined}>
-                        <span className="sr-only">Branch </span>
-                        {branch ? branchLabel(branch) : catalog ? "No branch selected" : "Loading branches…"}
+                        <span className="team-branch-label">Branch </span>
+                        {selectedLabel}
                     </span>
                     <ChevronDown size={16} aria-hidden="true" />
                 </button>

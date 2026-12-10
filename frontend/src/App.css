@@ -325,18 +325,18 @@
     color: var(--foreground);
 }
 
-.team-evidence-controls {
-    display: flex;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    min-width: 0;
+.team-view-bar {
+    display: grid;
+    grid-template-columns: auto minmax(var(--control-height-touch), 1fr);
+    align-items: start;
+    column-gap: var(--space-2);
 }
 
 .team-branch-picker {
     --branch-option-height: 2.75rem;
+    justify-self: end;
+    inline-size: min(100%, 19rem);
     min-width: 0;
-    max-width: 23rem;
     color: var(--muted-foreground);
     font-size: var(--text-xs);
     overflow-wrap: anywhere;
@@ -348,6 +348,26 @@
 
 .team-branch-value {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.team-branch-label {
+    color: var(--muted-foreground);
+    margin-inline-end: var(--space-1);
+}
+
+@media (max-width: 480px) {
+    .team-branch-label {
+        display: none;
+    }
+
+    .team-branch-control .team-branch-trigger {
+        gap: var(--space-1);
+        padding-inline: var(--space-2);
+    }
 }
 
 .team-branch-control {
@@ -380,7 +400,7 @@
     cursor: pointer;
 }
 
-.team-branch-control button span {
+.team-branch-option span {
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -392,7 +412,8 @@
 .team-branch-options {
     position: absolute;
     top: calc(100% + var(--space-1));
-    inset-inline: 0;
+    inset-inline-end: 0;
+    inline-size: min(19rem, calc(100vw - 2 * var(--page-gutter)));
     z-index: 10;
     max-height: min(calc(8 * var(--branch-option-height) + 2px), 50dvh);
     overflow-y: auto;
@@ -508,26 +529,18 @@
 .commit-log-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
+    align-items: baseline;
+    gap: var(--space-2);
     margin-bottom: var(--space-2);
 }
 
-.commit-log-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-2);
-}
-
-.commit-log-title h2 {
+.commit-log-header h2 {
     margin: 0;
     font-size: var(--text-lg);
     font-weight: 650;
 }
 
-.commit-log-title span {
+.commit-log-header span {
     color: var(--muted-foreground);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -1654,14 +1667,6 @@ body:has(.project-structure-panel[open]) {
 }
 
 @media (max-width: 620px) {
-    .team-evidence-controls {
-        width: 100%;
-    }
-
-    .team-branch-picker {
-        flex: 1 1 9rem;
-    }
-
     .project-structure-panel {
         width: 100%;
         border-radius: 0;

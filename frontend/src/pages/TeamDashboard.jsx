@@ -253,12 +253,6 @@ function TeamContent({ teamId }) {
         </p>
     ) : null;
 
-    const evidenceControls = (
-        <div className="team-evidence-controls">
-            <BranchPicker branch={branch} catalog={catalog} onBranchChange={switchBranch} savingLabels={savingPaths.size > 0} />
-        </div>
-    );
-
     return (
         <div className="team-dashboard">
             <NavBar crumbs={teamCrumbs({ stats, course })} leadingAction={(
@@ -297,32 +291,34 @@ function TeamContent({ teamId }) {
             <PageMain className="page-shell team-page">
                 <TeamHeader stats={stats} loading={loading} />
 
-                <div className="team-tabs" role="tablist" aria-label="Team views" onBlur={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
-                }}>
-                    {TABS.map((tab, index) => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            id={`team-tab-${tab.id}`}
-                            aria-selected={activeTab === tab.id}
-                            aria-controls={`team-tabpanel-${tab.id}`}
-                            className={`team-tab${activeTab === tab.id ? " is-active" : ""}`}
-                            ref={(button) => { tabButtons.current[tab.id] = button; }}
-                            tabIndex={(focusedTab ?? activeTab) === tab.id ? 0 : -1}
-                            onKeyDown={(event) => moveTabFocus(event, index)}
-                            onClick={() => { setFocusedTab(null); showTab(tab.id); }}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
+                <div className="team-view-bar">
+                    <div className="team-tabs" role="tablist" aria-label="Team views" onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
+                    }}>
+                        {TABS.map((tab, index) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                id={`team-tab-${tab.id}`}
+                                aria-selected={activeTab === tab.id}
+                                aria-controls={`team-tabpanel-${tab.id}`}
+                                className={`team-tab${activeTab === tab.id ? " is-active" : ""}`}
+                                ref={(button) => { tabButtons.current[tab.id] = button; }}
+                                tabIndex={(focusedTab ?? activeTab) === tab.id ? 0 : -1}
+                                onKeyDown={(event) => moveTabFocus(event, index)}
+                                onClick={() => { setFocusedTab(null); showTab(tab.id); }}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+                    <BranchPicker branch={branch} catalog={catalog} onBranchChange={switchBranch} savingLabels={savingPaths.size > 0} />
                 </div>
 
                 <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-members" aria-labelledby="team-tab-members" hidden={activeTab !== "members"}>
                     {activeTab === "members" && <>
                         {activityNotice}
-                        {evidenceControls}
                         <MembersTab
                             teamId={teamId}
                             members={members}
@@ -353,7 +349,6 @@ function TeamContent({ teamId }) {
                         />
                         <CommitLog
                             {...commitPage}
-                            controls={evidenceControls}
                             visibleCommits={commitPage.rows}
                         />
                         <ContributionCategories

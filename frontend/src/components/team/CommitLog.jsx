@@ -3,7 +3,6 @@ import CommitPager from "../CommitPager.jsx";
 import CommitTable from "../CommitTable.jsx";
 
 function CommitLog({
-    controls,
     total,
     error,
     firstShown,
@@ -18,11 +17,8 @@ function CommitLog({
     return (
         <section className="significant-commits" aria-labelledby="commit-log-heading">
             <header className="commit-log-header">
-                <div className="commit-log-title">
-                    <h2 id="commit-log-heading">Commit log</h2>
-                    {!loading && !error && <span>{total.toLocaleString()} total</span>}
-                </div>
-                {controls}
+                <h2 id="commit-log-heading">Commit log</h2>
+                {!loading && !error && <span>{total.toLocaleString()} total</span>}
             </header>
 
             {loading && (
