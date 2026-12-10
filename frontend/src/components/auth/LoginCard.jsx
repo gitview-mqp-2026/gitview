@@ -1,16 +1,10 @@
 import { CircleAlert } from "lucide-react";
+import BrandMark from "../BrandMark.jsx";
 
 function LoginCard({ error, isRedirecting, onLogin }) {
     return (
         <section className="login-card" aria-labelledby="login-heading">
-            <div className="login-brand" aria-label="GitView">
-                <span className="login-brand-mark" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                </span>
-                GitView
-            </div>
+            <div className="login-brand" aria-label="GitView"><BrandMark />GitView</div>
 
             <div className="login-card-heading">
                 <h1 id="login-heading">Sign in to GitView</h1>
@@ -34,7 +28,7 @@ function LoginCard({ error, isRedirecting, onLogin }) {
                     {isRedirecting ? (
                         <>
                             <span className="login-button-spinner" aria-hidden="true" />
-                            Connecting to GitHub...
+                            Connecting to GitHub…
                         </>
                     ) : (
                         <>

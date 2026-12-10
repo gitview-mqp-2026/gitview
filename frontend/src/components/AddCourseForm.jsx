@@ -78,7 +78,7 @@ function AddCourseForm({ onClose, onAddCourse }) {
                 <form onSubmit={handleSubmit}>
                     <div>
                         <label htmlFor="courseName">
-                            Course Name:
+                            Course name
                         </label>
                         <input
                             type="text"
@@ -90,7 +90,7 @@ function AddCourseForm({ onClose, onAddCourse }) {
                         />
 
                         <label htmlFor="courseTerm">
-                            Course Term:
+                            Course term
                         </label>
                         <input
                             type="text"
@@ -134,7 +134,7 @@ function AddCourseForm({ onClose, onAddCourse }) {
                             Cancel
                         </button>
                         <button type="submit" disabled={saving}>
-                            {saving ? "Adding..." : "Add Course"}
+                            {saving ? "Adding…" : "Add Course"}
                         </button>
                     </div>
                 </form>

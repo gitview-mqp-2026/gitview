@@ -7,7 +7,7 @@ import "../App.css";
 
 // Each page says where it is. Guessing from the URL showed raw ids ("/ Course / 1") and linked to pages that do
 // not exist ("/course").
-function NavBar({ crumbs = HOME_CRUMBS }) {
+function NavBar({ crumbs = HOME_CRUMBS, leadingAction }) {
     return (
         <AppHeader actions={(
             <div className="nav-account">
@@ -15,7 +15,8 @@ function NavBar({ crumbs = HOME_CRUMBS }) {
                 <LogoutButton />
             </div>
         )}>
-            <Breadcrumbs crumbs={crumbs} />
+            {leadingAction}
+            {crumbs.length > 1 && <Breadcrumbs crumbs={crumbs} />}
         </AppHeader>
     );
 }

@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "../App.css";
 import { useParams, useSearchParams } from "react-router-dom";
-import { PanelLeftOpen } from "lucide-react";
-import AppHeader from "../components/AppHeader.jsx";
-import Breadcrumbs from "../components/Breadcrumbs.jsx";
-import LogoutButton from "../components/auth/LogoutButton.jsx";
-import Profile from "../components/auth/Profile.jsx";
+import { FolderTree } from "lucide-react";
+import NavBar from "../components/NavBar.jsx";
+import PageMain from "../components/PageMain.jsx";
 import MembersTab from "../components/MembersTab.jsx";
 import CommitLog from "../components/team/CommitLog.jsx";
 import ContributionCategories from "../components/team/ContributionCategories.jsx";
 import ProjectStructurePanel from "../components/team/ProjectStructurePanel.jsx";
-import TeamHeader from "../components/team/TeamHeader.jsx";
+import TeamHeader, { BranchPicker } from "../components/team/TeamHeader.jsx";
 import TeamOverview from "../components/team/TeamOverview.jsx";
 import { teamCrumbs } from "../utils/breadcrumbs.js";
 import { replaceFileLabel } from "../utils/fileLabels.js";
@@ -152,6 +150,7 @@ function TeamContent({ teamId }) {
     const showMember = (userID) => {
         setFocusedTab(null);
         showTab("members", userID);
+        if (activeTab !== "members") tabButtons.current.members?.focus();
     };
 
     function moveTabFocus(event, index) {
@@ -173,19 +172,6 @@ function TeamContent({ teamId }) {
             return next;
         });
     };
-
-    useEffect(() => {
-        if (!treePanelOpen) return undefined;
-
-        const closeOnEscape = (event) => {
-            if (event.key === "Escape") {
-                setTreePanelOpen(false);
-                treePanelToggle.current?.focus();
-            }
-        };
-        document.addEventListener("keydown", closeOnEscape);
-        return () => document.removeEventListener("keydown", closeOnEscape);
-    }, [treePanelOpen]);
 
     const loadedTreeKey = treeResult?.viewKey;
     useEffect(() => {
@@ -258,33 +244,38 @@ function TeamContent({ teamId }) {
         }
     };
 
+    const activityNotice = activityRefresh.pending ? (
+        <p className="team-activity-notice" role="status">Checking for new commits across all branches…</p>
+    ) : activityRefresh.error || catalog?.indexed === false ? (
+        <p className="team-activity-notice is-stale" role="status">
+            {stats ? "Showing the last indexed activity." : "Could not check for new commits."}
+            {activityRefresh.error && ` ${activityRefresh.error}`}
+        </p>
+    ) : null;
+
+    const evidenceControls = (
+        <div className="team-evidence-controls">
+            <BranchPicker branch={branch} catalog={catalog} onBranchChange={switchBranch} savingLabels={savingPaths.size > 0} />
+        </div>
+    );
+
     return (
         <div className="team-dashboard">
-            <AppHeader actions={(
-                <div className="nav-account">
-                    <Profile />
-                    <LogoutButton />
-                </div>
-            )}>
+            <NavBar crumbs={teamCrumbs({ stats, course })} leadingAction={(
                 <button
-                    ref={treePanelToggle}
                     className="tree-panel-toggle"
+                    ref={treePanelToggle}
                     type="button"
-                    aria-controls="project-structure-panel"
-                    aria-expanded={treePanelOpen}
                     aria-label="Project structure"
-                    onClick={() => setTreePanelOpen((open) => !open)}
+                    aria-controls="project-structure-panel"
+                    aria-haspopup="dialog"
+                    onClick={() => setTreePanelOpen(true)}
                 >
-                    <PanelLeftOpen size={16} aria-hidden="true" />
-                    <span className="tree-panel-label tree-panel-label-long" aria-hidden="true">
-                        Project structure
-                    </span>
-                    <span className="tree-panel-label tree-panel-label-short" aria-hidden="true">
-                        Files
-                    </span>
+                    <FolderTree size={16} aria-hidden="true" />
+                    <span className="tree-panel-label">Project structure</span>
+                    <span className="tree-panel-label-short">Files</span>
                 </button>
-                <Breadcrumbs crumbs={teamCrumbs({ stats, course })} />
-            </AppHeader>
+            )} />
 
             <ProjectStructurePanel
                 branch={branch}
@@ -299,22 +290,12 @@ function TeamContent({ teamId }) {
                 savingPaths={savingPaths}
                 labelErrors={labelErrors}
                 onCategoryChange={saveCategory}
-                onClose={() => {
-                    setTreePanelOpen(false);
-                    treePanelToggle.current?.focus();
-                }}
+                trigger={treePanelToggle}
+                onClose={() => setTreePanelOpen(false)}
             />
 
-            <main id="main-content" className="team-page">
-                <TeamHeader
-                    stats={stats}
-                    loading={loading}
-                    catalog={catalog}
-                    branch={branch}
-                    onBranchChange={switchBranch}
-                    savingLabels={savingPaths.size > 0}
-                    activityRefresh={activityRefresh}
-                />
+            <PageMain className="page-shell team-page">
+                <TeamHeader stats={stats} loading={loading} />
 
                 <div className="team-tabs" role="tablist" aria-label="Team views" onBlur={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
@@ -339,7 +320,9 @@ function TeamContent({ teamId }) {
                 </div>
 
                 <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-members" aria-labelledby="team-tab-members" hidden={activeTab !== "members"}>
-                    {activeTab === "members" && (
+                    {activeTab === "members" && <>
+                        {activityNotice}
+                        {evidenceControls}
                         <MembersTab
                             teamId={teamId}
                             members={members}
@@ -349,7 +332,7 @@ function TeamContent({ teamId }) {
                             onExpandedChange={showMember}
                             commitsVersion={commitsVersion}
                         />
-                    )}
+                    </>}
                 </div>
 
                 <div className="team-tabpanel" role="tabpanel" id="team-tabpanel-overview" aria-labelledby="team-tab-overview" hidden={activeTab !== "overview"}>
@@ -362,6 +345,7 @@ function TeamContent({ teamId }) {
                             members={members}
                             membersError={membersError}
                             onShowMember={showMember}
+                            activityNotice={activityNotice}
                             onAlertSettingsSaved={(alertSettings) => {
                                 setStats((current) => ({ ...current, alertSettings }));
                                 setAlertsVersion((version) => version + 1);
@@ -369,7 +353,7 @@ function TeamContent({ teamId }) {
                         />
                         <CommitLog
                             {...commitPage}
-                            branch={branch}
+                            controls={evidenceControls}
                             visibleCommits={commitPage.rows}
                         />
                         <ContributionCategories
@@ -383,7 +367,7 @@ function TeamContent({ teamId }) {
                         />
                     </>)}
                 </div>
-            </main>
+            </PageMain>
         </div>
     );
 }

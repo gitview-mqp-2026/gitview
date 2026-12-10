@@ -7,11 +7,12 @@
     width: min(32rem, calc(100% - 2 * var(--space-4)));
     max-height: calc(100dvh - (2 * var(--space-4)));
     overflow-y: auto;
-    padding: var(--space-8);
+    overscroll-behavior: contain;
+    padding: var(--space-6);
     color: var(--popover-foreground);
     background: var(--popover);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
 }
 
@@ -24,8 +25,8 @@
 
 .popup-header h2 {
     margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 700;
+    font-size: var(--text-lg);
+    font-weight: 650;
 }
 
 .popup-header button {
@@ -44,13 +45,16 @@
 .popup-actions {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: var(--space-3);
     margin-top: var(--space-5);
 }
 
 .add-course-popup h3 {
-    font-size: var(--text-lg);
-    font-weight: 700;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-base);
+    font-weight: 650;
     margin: var(--space-1) 0 var(--space-3);
 }
 
@@ -60,8 +64,16 @@
     line-height: var(--leading-normal);
 }
 
+.add-course-popup p[role="alert"] {
+    padding: var(--space-2) var(--space-3);
+    border-inline-start: 2px solid var(--destructive);
+    background: var(--error-surface);
+    color: var(--destructive);
+    overflow-wrap: anywhere;
+}
+
 .add-course-popup a {
-    color: var(--ring);
+    color: var(--link);
     text-decoration: underline;
     text-underline-offset: 0.18em;
 }

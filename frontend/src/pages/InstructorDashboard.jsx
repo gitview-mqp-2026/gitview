@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import "../App.css";
 import { Link } from "react-router-dom";
+import { ChevronRight, Plus } from "lucide-react";
 
 import NavBar from "../components/NavBar.jsx";
+import PageMain from "../components/PageMain.jsx";
 import AddCourseForm from "../components/AddCourseForm.jsx";
 import { requestJson } from "../utils/requestJson.js";
 
@@ -34,38 +36,48 @@ function InstructorDashboard() {
         <div>
             <NavBar />
 
-            <main className="courses">
-                <div className="add-course">
+            <PageMain className="page-shell courses">
+                <div className="page-intro add-course">
                     <h1>Courses</h1>
-                    <button onClick={() => setShowAddCourseForm(true)}>
-                        Add Course
+                    <button type="button" onClick={() => setShowAddCourseForm(true)}>
+                        <Plus size={16} aria-hidden="true" /> Add Course
                     </button>
                 </div>
 
-                {notice && <p role="status">{notice}</p>}
-                {!result && <p role="status">Loading courses…</p>}
+                {notice && <p className="section-state" role="status">{notice}</p>}
+                {!result && <p className="section-state" role="status">Loading courses…</p>}
                 {result?.error && (
-                    <div>
+                    <div className="section-state section-state-error">
                         <p className="repo-error" role="alert">Could not load courses. {result.error}</p>
                         <button type="button" onClick={reload}>Retry</button>
                     </div>
                 )}
-                {result?.courses?.length === 0 && <p>No courses yet.</p>}
+                {result?.courses?.length === 0 && <p className="section-state">No courses yet. Add a course to connect its team repositories.</p>}
 
-                <div className="course-list">
-                    {result?.courses?.map((course) => (
-                        <Link
-                            className="course-widget"
-                            key={course.courseID}
-                            to={`/course/${course.courseID}`}
-                        >
-                            <h2>{course.courseName}</h2>
-                            <p>{course.courseTerm}</p>
-                            {course.githubOrg && <p>{course.githubOrg}</p>}
-                            <p>{course.repoCount} {course.repoCount === 1 ? "team" : "teams"}</p>
-                        </Link>
-                    ))}
-                </div>
+                {result?.courses?.length > 0 && (
+                    <div className="directory">
+                        <div className="directory-columns course-columns" aria-hidden="true">
+                            <span>Course</span><span>Term</span><span>Teams</span>
+                        </div>
+                        <ul className="directory-list" aria-label="Courses" role="list">
+                            {result.courses.map((course) => (
+                                <li key={course.courseID}>
+                                    <Link className="directory-row course-columns" to={`/course/${course.courseID}`}>
+                                        <div className="directory-identity">
+                                            <h2>{course.courseName}</h2>
+                                            {course.githubOrg && <code>{course.githubOrg}</code>}
+                                        </div>
+                                        <span className="directory-meta">{course.courseTerm}</span>
+                                        <span className="directory-count">
+                                            {course.repoCount.toLocaleString()} {course.repoCount === 1 ? "team" : "teams"}
+                                        </span>
+                                        <ChevronRight size={16} aria-hidden="true" />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
 
                 {showAddCourseForm && (
                     <AddCourseForm  
@@ -73,7 +85,7 @@ function InstructorDashboard() {
                         onAddCourse={handleAddCourse}
                     />
                 )}
-            </main>
+            </PageMain>
         </div>
     );
 }

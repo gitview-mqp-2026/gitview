@@ -73,7 +73,7 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
                 type="button"
                 className="member-card-header"
                 aria-expanded={expanded}
-                aria-controls={panelId}
+                aria-controls={expanded ? panelId : undefined}
                 onClick={onToggle}
             >
                 <span className="member-avatar" aria-hidden="true">{initials(member.name)}</span>
@@ -153,9 +153,11 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
 function MembersTab({ teamId, members, loading, error, expandedId, onExpandedChange, commitsVersion }) {
     const openCard = useRef(null);
     useEffect(() => {
-        if (!openCard.current) return;
-        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        openCard.current.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" });
+        const card = openCard.current;
+        if (!card || document.activeElement?.closest("dialog[open]")) return;
+        const header = card.querySelector(".member-card-header");
+        if (document.activeElement !== header) header.focus({ preventScroll: true });
+        header.scrollIntoView({ block: "nearest", behavior: "instant" });
     }, [expandedId, members]);
 
     if (error) {

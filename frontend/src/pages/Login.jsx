@@ -5,6 +5,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import AsciiStreamBackground from "../components/AsciiStreamBackground.jsx";
 import { AuthLoadingStatus } from "../components/auth/AuthStatus.jsx";
 import LoginCard from "../components/auth/LoginCard.jsx";
+import PageMain from "../components/PageMain.jsx";
 import { getSafeReturnPath } from "../utils/authNavigation.js";
 import "../App.css";
 
@@ -54,14 +55,14 @@ function Login() {
     const visibleError = requestError || error?.message;
 
     return (
-        <main className="login-page">
+        <PageMain className="login-page">
             <AsciiStreamBackground />
             <LoginCard
                 error={visibleError}
                 isRedirecting={isRedirecting}
                 onLogin={startGithubLogin}
             />
-        </main>
+        </PageMain>
     );
 }
 

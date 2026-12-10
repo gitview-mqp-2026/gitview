@@ -129,7 +129,7 @@ function TeamAlerts({ alerts, archivedAlerts, membersById, loading, error, cours
                                                             </time></small>
                                                         )}
                                                     </span>
-                                                    {!archived && alert.severity && <span className="alert-priority" data-priority={alert.severity}>
+                                                    {!archived && studentAlerts.length > 1 && alert.severity && <span className="alert-priority" data-priority={alert.severity}>
                                                         {PRIORITY_LABELS[alert.severity]}<span className="sr-only"> priority</span>
                                                     </span>}
                                                 </li>

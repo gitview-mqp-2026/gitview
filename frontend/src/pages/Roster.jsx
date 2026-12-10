@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
 import NavBar from "../components/NavBar.jsx";
+import PageMain from "../components/PageMain.jsx";
 import ContributionBadge, { contributionDescription } from "../components/ContributionBadge.jsx";
 import { rosterCrumbs } from "../utils/breadcrumbs.js";
 import "../App.css";
@@ -9,6 +9,9 @@ import { requestJson } from "../utils/requestJson.js";
 import { rebaseRosterEdits, rosterOperations, studentFields, studentLabel } from "../utils/rosterEdits.js";
 
 const fields = { name: "Name", username: "GitHub username", email: "Email" };
+const editorLabel = (student) => student.name && student.username
+    ? `${student.name} (${student.username})`
+    : studentLabel(student);
 
 function Roster() {
     const { courseId } = useParams();
@@ -152,8 +155,8 @@ function CourseRoster({ courseId }) {
         const destructive = pending.filter((operation) => operation.kind !== "edit");
         if (destructive.length && !window.confirm(
             `Apply these roster changes?\n${destructive.map(({ kind, student, target }) =>
-                kind === "merge" ? `Merge ${studentLabel(student)} into ${studentLabel(target)}.`
-                    : `Permanently remove ${studentLabel(student)} and their commits, alerts, and feedback.`
+                kind === "merge" ? `Merge ${editorLabel(student)} into ${editorLabel(target)}.`
+                    : `Permanently remove ${editorLabel(student)} and their commits, alerts, and feedback.`
             ).join("\n")}`
         )) return;
 
@@ -264,13 +267,9 @@ function CourseRoster({ courseId }) {
     return (
         <div>
             <NavBar crumbs={rosterCrumbs({ course, courseId })} />
-            <div className="roster-page">
-                <div className="roster-header">
+            <PageMain className="page-shell roster-page">
+                <div className="page-intro roster-header">
                     <div className="roster-header-info">
-                        <Link to={`/course/${courseId}`} className="back-link">
-                            <ArrowLeft size={15} aria-hidden="true" />
-                            Back to course dashboard
-                        </Link>
                         <h1 ref={title} tabIndex={-1}>{course ? `${course.courseName} roster` : "Course roster"}</h1>
                         <p>
                             {course && <>{course.courseTerm} · </>}
@@ -296,7 +295,7 @@ function CourseRoster({ courseId }) {
                             <input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} />
                         </div>
                         {csvMessage && (
-                            <p className={csvMessage.error ? "repo-error" : "roster-csv-success"} role="alert">
+                            <p className={csvMessage.error ? "repo-error" : "roster-csv-success"} role={csvMessage.error ? "alert" : "status"}>
                                 {csvMessage.text}
                             </p>
                         )}
@@ -306,6 +305,7 @@ function CourseRoster({ courseId }) {
                 {loading && <p className="roster-count" role="status">Loading roster…</p>}
                 {error && <p className="repo-error" role="alert">{error} <button type="button" onClick={loadRoster}>Retry</button></p>}
                 {saveNotice && !popup && <p role="status">{saveNotice}</p>}
+                {!loading && !error && roster.length === 0 && <p className="section-state">No students yet. Import a CSV to add students.</p>}
 
                 {!loading && !error && (
                     <div className="roster-teams">
@@ -313,33 +313,34 @@ function CourseRoster({ courseId }) {
                             const teamName =
                                 teamID === "unassigned" ? "Unassigned Students" : students[0].teamName || `Team ${teamID}`;
                             return (
-                                <section key={teamID} className="roster-team">
+                                <section key={teamID} className="roster-team" aria-labelledby={`roster-team-${teamID}`}>
                                     <div className="roster-team-header">
-                                        <h2>{teamName}</h2>
+                                        <h2 id={`roster-team-${teamID}`}>{teamName}</h2>
                                         <button
                                             type="button"
                                             className="repo-button"
+                                            aria-label={`Edit ${teamName}`}
                                             onClick={(event) => openTeamEditor(teamID, teamName, students, event.currentTarget)}
                                         >
                                             Edit
                                         </button>
                                     </div>
 
-                                    <table className="roster-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Name</th>
-                                                <th>Contribution</th>
-                                                <th>GitHub Username</th>
-                                                <th>Role</th>
-                                                <th>Last Login</th>
+                                    <table className="roster-table" role="table" aria-labelledby={`roster-team-${teamID}`}>
+                                        <thead role="rowgroup">
+                                            <tr role="row">
+                                                <th scope="col" role="columnheader">Name</th>
+                                                <th scope="col" role="columnheader">Contribution</th>
+                                                <th scope="col" role="columnheader">GitHub Username</th>
+                                                <th scope="col" role="columnheader">Role</th>
                                             </tr>
                                         </thead>
-                                        <tbody>
+                                        <tbody role="rowgroup">
                                             {students.map((student) => (
-                                                <tr key={student.userID}>
-                                                    <td>{student.name || "Unknown"}</td>
-                                                    <td>
+                                                <tr key={student.userID} role="row">
+                                                    <th scope="row" role="rowheader">{student.name || "Unknown"}</th>
+                                                    <td role="cell">
+                                                        <span className="roster-field-label" aria-hidden="true">Contribution</span>
                                                         {student.contribution && student.teamID ? (
                                                             <Link
                                                                 to={`/team/${student.teamID}?tab=members&member=${student.userID}`}
@@ -350,9 +351,14 @@ function CourseRoster({ courseId }) {
                                                             </Link>
                                                         ) : "—"}
                                                     </td>
-                                                    <td>{student.username || "Unknown"}</td>
-                                                    <td>{student.role}</td>
-                                                    <td></td>
+                                                    <td role="cell">
+                                                        <span className="roster-field-label" aria-hidden="true">GitHub Username</span>
+                                                        <span>{student.username || "Unknown"}</span>
+                                                    </td>
+                                                    <td role="cell">
+                                                        <span className="roster-field-label" aria-hidden="true">Role</span>
+                                                        <span>{student.role}</span>
+                                                    </td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -362,7 +368,7 @@ function CourseRoster({ courseId }) {
                         })}
                     </div>
                 )}
-            </div>
+            </PageMain>
 
             {popup && (
                 <dialog ref={dialog} className="roster-popup" aria-labelledby="roster-edit-heading" onCancel={(event) => {
@@ -398,12 +404,12 @@ function CourseRoster({ courseId }) {
                                             const { userID } = student;
                                             const mergedInto = merges[userID];
                                             const removed = Boolean(removals[userID]);
-                                            const label = studentLabel(student);
+                                            const label = editorLabel(student);
                                             return (
                                                 <tr key={userID} className={mergedInto || removed ? "is-merged" : undefined}>
                                                     {Object.entries(fields).map(([key, field]) => (
                                                         <td key={key}>
-                                                            {key === "name" && <strong className="roster-editor-student">{label}</strong>}
+                                                            {key === "name" && <strong className="roster-editor-student">{studentLabel(student)}</strong>}
                                                             <label>
                                                                 <span className="roster-editor-field">{field}</span>
                                                                 <input type={key === "email" ? "email" : "text"} value={drafts[userID][key]}
@@ -422,12 +428,12 @@ function CourseRoster({ courseId }) {
                                                                 onChange={(event) => setMerge(userID, event.target.value)}>
                                                                 <option value="">Don't merge</option>
                                                                 {popup.students.filter((other) => other.userID !== userID && !merges[other.userID] && !removals[other.userID])
-                                                                    .map((other) => <option key={other.userID} value={other.userID}>{studentLabel(other)}</option>)}
+                                                                    .map((other) => <option key={other.userID} value={other.userID}>{editorLabel(other)}</option>)}
                                                             </select>
                                                         </label>
                                                     </td>
                                                     <td>
-                                                        <button type="button" className="roster-remove-button"
+                                                        <button type="button" className={`roster-remove-button${removed ? " is-undo" : ""}`}
                                                             aria-label={removed ? `Undo removal of ${label}` : `Remove ${label}`}
                                                             disabled={saving || !!recovery || mergeTargets.has(userID)}
                                                             onClick={() => toggleRemoval(userID)}>

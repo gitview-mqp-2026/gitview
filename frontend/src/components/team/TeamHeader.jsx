@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, Check, ChevronDown, ExternalLink, GitBranch } from "lucide-react";
-import TeamAsciiBackground from "./TeamAsciiBackground.jsx";
+import { Check, ChevronDown, ExternalLink, GitBranch } from "lucide-react";
 
-function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
+export function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
     const [open, setOpen] = useState(false);
     const control = useRef(null);
     const trigger = useRef(null);
@@ -72,10 +70,6 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
 
     return (
         <div className="team-branch-picker">
-            <span id="team-branch-label" className="activity-range">
-                <GitBranch size={16} aria-hidden="true" />
-                Branch
-            </span>
             <div className="team-branch-control" ref={control}>
                 <button
                     id="team-branch"
@@ -83,7 +77,6 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
                     type="button"
                     ref={trigger}
                     disabled={disabled}
-                    aria-labelledby="team-branch-label team-branch"
                     aria-describedby="team-branch-scope"
                     aria-haspopup="listbox"
                     aria-expanded={visible}
@@ -96,7 +89,11 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
                         }
                     }}
                 >
-                    <span title={branch || undefined}>{branch ? branchLabel(branch) : catalog ? "Default branch" : "Loading branches…"}</span>
+                    <GitBranch size={16} aria-hidden="true" />
+                    <span className="team-branch-value" title={branch || undefined}>
+                        <span className="sr-only">Branch </span>
+                        {branch ? branchLabel(branch) : catalog ? "No branch selected" : "Loading branches…"}
+                    </span>
                     <ChevronDown size={16} aria-hidden="true" />
                 </button>
                 {visible && (
@@ -105,7 +102,7 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
                         id="team-branch-options"
                         ref={list}
                         role="listbox"
-                        aria-labelledby="team-branch-label"
+                        aria-label="Branches"
                         onKeyDown={handleListKeys}
                     >
                         {catalog.branches.map((name) => (
@@ -128,31 +125,21 @@ function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) {
                     </div>
                 )}
             </div>
-            <span id="team-branch-scope">Commit log and project structure</span>
+            <span id="team-branch-scope" className="sr-only">Filters the commit log and project structure.</span>
             {catalog?.error ? (
-                <span role="alert">Could not load branches. {catalog.error}</span>
+                <p role="alert">Could not load branches. {catalog.error}</p>
             ) : catalog && !catalog.branches.length ? (
-                <span>No branches available.</span>
-            ) : catalog?.indexed === false ? (
-                <span>Stats and alerts use the last indexed history.</span>
+                <p>No branches available.</p>
             ) : null}
         </div>
     );
 }
 
 // The repository's name, member count and link. It stays above the Overview/Members tabs, so it shows on both.
-function TeamHeader({ branch, catalog, loading, onBranchChange, savingLabels, stats, activityRefresh }) {
+function TeamHeader({ loading, stats }) {
     return (
-        <section className="team-header">
-            <TeamAsciiBackground />
-            <div className="team-heading">
-                <Link
-                    to={stats?.courseID ? `/course/${stats.courseID}` : "/"}
-                    className="back-link"
-                >
-                    <ArrowLeft size={15} aria-hidden="true" />
-                    All repositories
-                </Link>
+        <header className="team-header">
+            <div>
                 <h1>{stats?.name ?? (loading ? "Loading repository…" : "Repository")}</h1>
                 {stats && (
                     <p className="repo-meta">
@@ -164,21 +151,8 @@ function TeamHeader({ branch, catalog, loading, onBranchChange, savingLabels, st
                         </a>
                     </p>
                 )}
-                {activityRefresh.pending && <p className="repo-meta" role="status">Checking for new commits across all branches…</p>}
-                {activityRefresh.error && (
-                    <p className="repo-meta" role="alert">
-                        Could not check for new commits. {stats && "Showing the last indexed activity."} {activityRefresh.error}
-                    </p>
-                )}
             </div>
-
-            <BranchPicker
-                branch={branch}
-                catalog={catalog}
-                onBranchChange={onBranchChange}
-                savingLabels={savingLabels}
-            />
-        </section>
+        </header>
     );
 }
 

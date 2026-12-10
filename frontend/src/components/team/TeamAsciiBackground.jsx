@@ -1,6 +1,6 @@
 import "./TeamAsciiBackground.css";
 
-const GLYPHS = ".+=xX0S8#@";
+const GLYPHS = "0123456789abcdef";
 const ROWS = 12;
 const COLUMNS = 192;
 

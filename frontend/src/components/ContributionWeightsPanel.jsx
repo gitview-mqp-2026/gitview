@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { categoryLabel, checkWeights } from "../utils/contributionWeights.js";
 import { requestJson as request } from "../utils/requestJson.js";
 
@@ -75,6 +76,7 @@ function ContributionWeightsPanel({ courseId }) {
     return (
         <details className="weights-panel">
             <summary>
+                <ChevronRight size={16} aria-hidden="true" />
                 <span>Contribution weights</span>
                 {state && <span className="status-badge">{state.isDefault ? "Default" : "Custom"}</span>}
             </summary>

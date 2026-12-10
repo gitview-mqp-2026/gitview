@@ -20,7 +20,7 @@ function TeamIndex() {
 
     return (
         <main className="auth-status" aria-live="polite">
-            <p>Loading...</p>
+            <p>Loading…</p>
         </main>
     );
 }

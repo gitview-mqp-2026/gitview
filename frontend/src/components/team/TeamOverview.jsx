@@ -4,7 +4,7 @@ import { withMemberQualifiers } from "../../utils/teamMembers.js";
 
 const OVERVIEW_MEMBER_LIMIT = 5;
 
-function TeamOverview({ error, loading, stats, members, membersError, onShowMember, onAlertSettingsSaved }) {
+function TeamOverview({ error, loading, stats, members, membersError, onShowMember, onAlertSettingsSaved, activityNotice }) {
     // People who share a display name get a "Member <id>" qualifier. `members` below is the /members list with
     // commit counts; both are keyed by the same student id, so the qualifiers apply to it as well as to alerts.
     const qualifiedMembers = withMemberQualifiers(stats?.teamMembers ?? []);
@@ -24,11 +24,12 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                 </div>
             )}
 
-            <section aria-labelledby="team-summary-heading" aria-busy={loading}>
+            <section aria-labelledby="team-summary-heading">
                 <h2 className="team-summary-heading" id="team-summary-heading">
                     Repository summary <span>· All branches</span>
                 </h2>
-                <dl className="stats-overview">
+                {activityNotice}
+                <dl className="stats-overview" aria-busy={loading}>
                     {metrics.map(({ label, value }) => (
                         <div className="team-stat" key={label}>
                             <dt>{label}</dt>
@@ -54,7 +55,7 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                     onSettingsSaved={onAlertSettingsSaved}
                 />
 
-                <article className="overview-card">
+                <article className="overview-card team-member-preview">
                     <header className="overview-card-header">
                         <h2>Members</h2>
                         {!loading && !error && (
@@ -92,13 +93,14 @@ function TeamOverview({ error, loading, stats, members, membersError, onShowMemb
                                 </span>
                             </button>
                         ))}
-                        {!loading && !error && (members?.length ?? 0) > OVERVIEW_MEMBER_LIMIT && (
-                            <button type="button" className="member-link member-view-all" onClick={() => onShowMember(null)}>
-                                View all {members.length} members
-                            </button>
-                        )}
+                        <button type="button" className="member-link member-view-all" onClick={() => onShowMember(null)}>
+                            {members?.length > OVERVIEW_MEMBER_LIMIT ? `View all ${members.length} members` : "View members"}
+                        </button>
                     </div>
                 </article>
+                <button type="button" className="team-view-members" onClick={() => onShowMember(null)}>
+                    View members
+                </button>
             </section>
         </>
     );
