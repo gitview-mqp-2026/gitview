@@ -325,6 +325,31 @@
     color: var(--foreground);
 }
 
+/* Commit hashes and subjects link to the commit's page on GitHub. */
+.commit-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
+.commit-link:hover {
+    color: var(--foreground);
+}
+
+.commit-subject-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.commit-subject-link:hover {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
 .team-view-bar {
     display: grid;
     grid-template-columns: auto minmax(var(--control-height-touch), 1fr);
