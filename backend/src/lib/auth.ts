@@ -176,7 +176,7 @@ export function loadViewer(config: AuthConfig | null = authConfig()): RequestHan
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!config) {
-        res.locals.viewer = await devViewer(req.header('x-dev-user'));
+        res.locals.user = await devViewer(req.header('x-dev-user'));
         next();
         return;
       }
@@ -185,7 +185,7 @@ export function loadViewer(config: AuthConfig | null = authConfig()): RequestHan
         throw new AuthError('Sign in to continue.', 401);
       }
       const identity = await fetchIdentity(config.domain, token);
-      res.locals.viewer = await resolveUser(identity, parseEmailList(process.env['INSTRUCTOR_EMAILS']));
+      res.locals.user = await resolveUser(identity, parseEmailList(process.env['INSTRUCTOR_EMAILS']));
       next();
     } catch (err) {
       if (err instanceof AuthError) {
@@ -212,4 +212,17 @@ export const authErrorHandler = (err: unknown, _req: Request, res: Response, nex
     return;
   }
   next(err);
+};
+
+// only instructors may continue
+export const instructorOnly: RequestHandler = (_req, res, next) => {
+  if (res.locals.user?.role === 'instructor') return next();
+  res.status(403).json({ error: 'Instructors only.' });
+};
+
+// instructors may access any team, students can only access their own
+export const ownTeamOnly: RequestHandler = (req, res, next) => {
+  const user = res.locals.user;
+  if (user?.role === 'instructor' || (user?.role === 'student' && user.teamID === Number(req.params['teamId']))) return next();
+  res.status(403).json({ error: 'You can only access your own team.' });
 };

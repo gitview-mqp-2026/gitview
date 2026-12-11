@@ -20,7 +20,7 @@ import { alertSettingsForCourse, DEFAULT_ALERT_SETTINGS, parseAlertSettings } fr
 import { readGitLog, type ParsedCommit } from './lib/gitLog.js';
 import { isBotAuthor } from './lib/ingest.js';
 import { readMirrorBranchTips, repositoryMirrorPath } from './lib/repositoryMirror.js';
-import { assertAuthReady, authErrorHandler, loadViewer, requireLogin } from './lib/auth.js';
+import { assertAuthReady, authErrorHandler, instructorOnly, loadViewer, ownTeamOnly, requireLogin } from './lib/auth.js';
 import { loadStudentView, StudentViewError } from './lib/studentView.js';
 
 assertAuthReady();
@@ -28,9 +28,35 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// GET /me returns the user from the Bearer token, or from x-dev-user in dev mode
-app.get('/me', requireLogin(), loadViewer(), (_req, res) => {
+// every route needs a login (user is loaded from the Bearer token, or from x-dev-user in dev mode)
+app.use(requireLogin(), loadViewer());
+
+app.get('/me', (_req, res) => {
   res.json(res.locals.user);
+});
+
+// instructor-only: courses, roster, settings, all-repos list, adding repos, and editing labels
+app.use(['/courses', '/github-app'], instructorOnly);
+app.get('/repositories', instructorOnly);
+app.post('/repositories/analyze', instructorOnly);
+app.put(['/repositories/:teamId/file-labels', '/repositories/:teamId/directory-labels'], instructorOnly);
+app.delete(['/repositories/:teamId/file-labels', '/repositories/:teamId/directory-labels'], instructorOnly);
+
+// team data: students only see their own team
+app.use('/repositories/:teamId', (req, res, next) => (req.params.teamId === 'analyze' ? next() : ownTeamOnly(req, res, next)));
+app.use('/commits', (req, res, next) => {
+  if (res.locals.user?.role === 'instructor') return next();
+  // students can only see commits for their own team
+  if (req.path === '/' && Number(req.query.teamId) !== res.locals.user?.teamID) {
+    return res.status(403).json({ error: 'You can only see commits for your own team.' });
+  }
+  next();
+});
+// students can only open their own page
+app.use('/students/:userId', (req, res, next) => {
+  const user = res.locals.user;
+  if (user?.role === 'instructor' || user?.userID === Number(req.params.userId)) return next();
+  res.status(403).json({ error: 'You can only open your own page.' });
 });
 
 const COMMIT_CHUNK_SIZE = 5000;
