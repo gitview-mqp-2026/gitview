@@ -1,3 +1,4 @@
+import { ChevronRight, File, Folder, FolderOpen, Tag } from "lucide-react";
 import CategoryBadge from "./CategoryBadge.jsx";
 import { useCallback, useState } from "react";
 import { inheritedDirectoryCategory } from "../utils/fileLabels.js";
@@ -17,6 +18,7 @@ function CategoryEditor({ paletteId, path, categories, directCategory, inherited
                 {categories.map((choice) => (
                     <button
                         key={choice}
+                        data-category={choice}
                         type="button"
                         aria-pressed={directCategory === choice}
                         disabled={saving}
@@ -65,9 +67,9 @@ function TreeNode({
         const paletteId = `file-category-${encodeURIComponent(node.path)}`;
 
         return (
-            <li className={`tree-file${active ? " is-active" : ""}`}>
+            <li className={`tree-file${active ? " is-active" : ""}`} data-category={category || undefined}>
                 <div className="tree-file-row">
-                    <span className="tree-entry-icon" aria-hidden="true">·</span>
+                    <File className="tree-entry-icon" size={16} aria-hidden="true" />
                     <button
                         className="tree-file-button"
                         type="button"
@@ -115,8 +117,12 @@ function TreeNode({
                 open={expanded}
                 onToggle={(event) => onDirectoryToggle(node.path, event.currentTarget.open)}
             >
-                <summary>
-                    <span>{node.name}</span>
+                <summary data-category={category || undefined}>
+                    <ChevronRight className="tree-chevron" size={16} aria-hidden="true" />
+                    {expanded
+                        ? <FolderOpen className="tree-entry-icon" size={16} aria-hidden="true" />
+                        : <Folder className="tree-entry-icon" size={16} aria-hidden="true" />}
+                    <span className="tree-directory-name">{node.name}</span>
                     {category && <CategoryBadge category={category} />}
                     <span className="sr-only">
                         {category ? `, categorized as ${category}` : ", uncategorized"}
@@ -130,6 +136,7 @@ function TreeNode({
                         disabled={saving}
                         onClick={() => onEntryToggle(node.path)}
                     >
+                        <Tag size={14} aria-hidden="true" />
                         Tag directory
                     </button>
                 </div>
