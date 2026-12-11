@@ -440,6 +440,21 @@
     background: var(--selected);
 }
 
+/* Branches outside the iteration naming rule: still selectable, just visually secondary. */
+.team-branch-option-dim {
+    color: var(--muted-foreground);
+}
+
+.team-branch-option-dim:hover,
+.team-branch-option-dim:focus-visible {
+    color: var(--foreground);
+}
+
+/* A thin rule marks where the iteration branches end and the others begin. */
+.team-branch-option-divided {
+    border-top: 1px solid var(--border);
+}
+
 .team-branch-option:focus-visible {
     outline-offset: -2px;
 }

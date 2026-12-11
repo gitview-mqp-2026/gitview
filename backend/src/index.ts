@@ -6,6 +6,7 @@ import { AnalyzeError, RepoUrlError } from './lib/analyze.js';
 import { commitTagsByHash, FILE_CATEGORIES, normalizeFileCategory, parseFileLabelInput, parseFilePath, parseTeamId, type FileCategory } from './lib/fileLabels.js';
 import { indexedCommitPage, mirrorCommitPage, parseCommitPage } from './lib/commitHistory.js';
 import { lockTeamTags, refreshTagsForLabel } from './lib/commitTagStore.js';
+import { branchCatalog } from './lib/branchFilter.js';
 import { deleteStudent, editStudent, exportRosterCsv, importRosterCsv, mergeStudents } from './lib/roster.js';
 import { directoryPaths, filePaths, readRepositoryDefaultBranch, readRepositoryTree, RepositoryTreeError } from './lib/repositoryTree.js';
 import { countPullRequestsMerged, memberStats } from './lib/stats.js';
@@ -239,9 +240,10 @@ app.get('/repositories/:teamId/branches', async (req, res) => {
     if (!repo) throw new RepositoryTreeError(404, 'Repository not found.');
 
     const { indexed, tips } = await repositoryBranchTips(repo);
-    const branches = tips.map((branch) => branch.name).sort((a, b) => a.localeCompare(b));
-    const defaultBranch = branches.length > 0 ? await readRepositoryDefaultBranch(repo.url) : null;
-    res.json({ indexed, branches, defaultBranch: branches.find((branch) => branch === defaultBranch) ?? branches[0] ?? null });
+    const names = tips.map((branch) => branch.name);
+    const repositoryDefault = names.length > 0 ? await readRepositoryDefaultBranch(repo.url) : null;
+    // Every branch is offered; iteration branches are listed first and flagged as preferred for the picker to emphasize.
+    res.json({ indexed, ...branchCatalog(names, repositoryDefault) });
   } catch (err) {
     sendError(res, err);
   }
