@@ -70,7 +70,7 @@ export function buildStudentView<C extends CommitRow>(input: StudentViewInput<C>
       contribution: contributionDetail(input.contribution),
     },
     commits: own.map((commit) => ({ ...commit, tags: input.tagsByHash.get(commit.commitHash) ?? [] })),
-    alerts: buildTeamAlerts([{ userID: student.userID, displayName: 'You' }], own, nowMs).map((alert) => ({
+    alerts: buildTeamAlerts([{ userID: student.userID, displayName: 'You' }], own, { nowMs }).map((alert) => ({
       type: alert.type,
       message: alert.message,
     })),
@@ -118,12 +118,11 @@ export async function loadStudentView(userID: number) {
   const commits = await db.orm.public.Commit.where((commit) => commit.studentID.in(teammateIds)).orderBy((commit) => commit.dateTime.desc()).all();
   const hashes = commits.map((commit) => commit.commitHash);
 
-  const [course, fileChanges, fileLabels, directoryLabels, contribution, feedback] = await Promise.all([
+  const [course, fileLabels, directoryLabels, { contribution, fileChanges }, feedback] = await Promise.all([
     repository.courseID ? db.orm.public.Course.where({ courseID: repository.courseID }).first() : Promise.resolve(null),
-    hashes.length === 0 ? Promise.resolve([]) : db.orm.public.FileChange.where((change) => change.commitHash.in(hashes)).all(),
     db.orm.public.RepositoryFileLabel.where({ teamID }).all(),
     db.orm.public.RepositoryDirectoryLabel.where({ teamID }).all(),
-    teamContribution(teamID),
+    teamContribution(teamID, repository.courseID ?? null, { members: teammates, commits }),
     hashes.length === 0 ? Promise.resolve([]) : db.orm.public.Feedback.where((item) => item.commitHash.in(hashes)).all(),
   ]);
 
