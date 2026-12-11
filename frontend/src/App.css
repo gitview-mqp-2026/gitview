@@ -1723,21 +1723,43 @@ body:has(.project-structure-panel[open]) {
 /* Sign-in and session states */
 .login-page {
     min-height: 100dvh;
+    position: relative;
+    isolation: isolate;
     display: grid;
-    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    padding: 4.5rem clamp(var(--space-4), 8vw, var(--space-8));
     color: var(--foreground);
-    background: var(--background-deep);
+    background:
+        radial-gradient(ellipse 72% 65% at 10% 39%, rgb(101 75 168 / 0.35), transparent 78%),
+        radial-gradient(ellipse 70% 76% at 87% 43%, rgb(50 84 97 / 0.69), transparent 78%),
+        linear-gradient(145deg, #1a2536, #101722 55%, #141f2b);
+}
+
+.login-page::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background: url("/login-grain.png") repeat;
+    opacity: 0.045;
 }
 
 .login-art {
-    position: relative;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
     overflow: hidden;
-    min-height: 12rem;
-    border-inline-end: 1px solid var(--border-subtle);
-    background: var(--card);
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 95% 26% at 5% 50%, rgb(104 81 220 / 0.29), transparent),
+        radial-gradient(ellipse 70% 35% at 10% 60%, rgb(75 71 179 / 0.2), transparent);
+    background-size: 50% 100%;
+    background-repeat: no-repeat;
 }
 
+.login-ascii-guides,
 .login-ascii-stream {
     position: absolute;
     inset: 0;
@@ -1747,10 +1769,31 @@ body:has(.project-structure-panel[open]) {
 }
 
 .login-card {
-    align-self: center;
-    justify-self: center;
-    width: min(100%, 32rem);
-    padding: var(--space-8) clamp(var(--space-5), 4vw, var(--space-12));
+    width: min(100%, 27rem);
+    padding: clamp(var(--space-5), 4vw, var(--space-8));
+    text-align: center;
+    border: 1px solid color-mix(in srgb, var(--ring) 23%, var(--background));
+    border-radius: var(--radius-xl);
+    background: var(--background-deep);
+    box-shadow: var(--shadow-lg);
+}
+
+.login-motion-button {
+    position: absolute;
+    inset-block-end: var(--space-4);
+    inset-inline-end: var(--space-4);
+    width: var(--control-height-touch);
+    min-height: var(--control-height-touch);
+    padding: 0;
+    --button-bg: var(--background-deep);
+    --button-fg: var(--muted-foreground);
+    --button-border: var(--border-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-motion-button {
+        display: none;
+    }
 }
 
 .login-brand {
@@ -1766,8 +1809,7 @@ body:has(.project-structure-panel[open]) {
 
 .login-card h1 {
     margin: var(--space-6) 0 var(--space-5);
-    max-inline-size: 14ch;
-    font-size: clamp(1.875rem, 4.3vw, 3.125rem);
+    font-size: clamp(1.875rem, 4.3vw, 2.625rem);
     font-weight: 650;
     letter-spacing: -0.045em;
     line-height: 1.08;
@@ -1777,6 +1819,7 @@ body:has(.project-structure-panel[open]) {
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
+    text-align: start;
     margin-bottom: var(--space-4);
     padding: var(--space-3);
     color: var(--destructive);
@@ -1853,29 +1896,6 @@ body:has(.project-structure-panel[open]) {
 
 @keyframes login-spin {
     to { transform: rotate(360deg); }
-}
-
-@media (max-width: 700px) {
-    .login-page {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(7rem, 23dvh) auto;
-        align-content: start;
-        padding-block-start: clamp(var(--space-6), 11dvh, 7rem);
-    }
-
-    .login-art {
-        min-height: 0;
-        border-inline-end: 0;
-        background: var(--background-deep);
-    }
-
-    .login-card {
-        padding-block: var(--space-3) var(--space-8);
-    }
-
-    .login-card h1 {
-        max-inline-size: none;
-    }
 }
 
 .repo-error {

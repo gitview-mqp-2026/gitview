@@ -1,9 +1,9 @@
 import { CircleAlert } from "lucide-react";
 import BrandMark from "../BrandMark.jsx";
 
-function LoginCard({ error, isRedirecting, onLogin }) {
+function LoginCard({ ref, error, isRedirecting, onLogin }) {
     return (
-        <section className="login-card" aria-labelledby="login-heading">
+        <section ref={ref} className="login-card" aria-labelledby="login-heading">
             <div className="login-brand" aria-label="GitView"><BrandMark />GitView</div>
 
             <div className="login-card-heading">

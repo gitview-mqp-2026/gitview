@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { Navigate, useLocation } from "react-router-dom";
 import AsciiStreamBackground from "../components/AsciiStreamBackground.jsx";
@@ -18,6 +18,7 @@ function Login() {
     } = useAuth0();
 
     const location = useLocation();
+    const cardRef = useRef(null);
     const [requestError, setRequestError] = useState("");
     const [isRedirecting, setIsRedirecting] = useState(false);
 
@@ -56,12 +57,13 @@ function Login() {
 
     return (
         <PageMain className="login-page">
-            <AsciiStreamBackground />
             <LoginCard
+                ref={cardRef}
                 error={visibleError}
                 isRedirecting={isRedirecting}
                 onLogin={startGithubLogin}
             />
+            <AsciiStreamBackground cardRef={cardRef} />
         </PageMain>
     );
 }
