@@ -1,8 +1,8 @@
 const LEVELS = {
-    green: { glyph: "✓", word: "on track" },
-    yellow: { glyph: "!", word: "below fair share" },
-    red: { glyph: "✕", word: "well below fair share" },
-    gray: { glyph: "–", word: "not scored" },
+    green: { glyph: "✓", word: "on track", label: "Good" },
+    yellow: { glyph: "!", word: "below fair share", label: "Average" },
+    red: { glyph: "✕", word: "well below fair share", label: "Needs improvement" },
+    gray: { glyph: "–", word: "not scored", label: "Not scored" },
 };
 
 const GRAY_REASONS = {
@@ -19,18 +19,19 @@ export function contributionDescription(contribution) {
     return `Contribution ${index.toFixed(2)}, ${Math.round(index * 100)}% of an equal share: ${LEVELS[level].word}.`;
 }
 
-// Fair-Share Index badge. 1.00 means an equal share of the team's work. The glyph and the tooltip repeat the
-// level, so the meaning never depends on color alone.
-function ContributionBadge({ contribution }) {
+// Fair-Share Index badge. 1.00 means an equal share of the team's work. The glyph and the tooltip repeat the level, so the meaning never depends on color alone.
+// textOnly shows the level instead of the number, for students
+function ContributionBadge({ contribution, textOnly = false }) {
     if (!contribution) return null;
     const level = LEVELS[contribution.level] ? contribution.level : "gray";
     const scored = level !== "gray" && contribution.index !== null;
-    const description = contributionDescription(contribution);
+    const description = contribution    
+    const tooltipProps = textOnly ? {} : { title: description, "aria-label": description, role: "img" };
 
     return (
-        <span className={`fsi-badge fsi-${level}`} title={description} aria-label={description} role="img">
+        <span className={`fsi-badge fsi-${level}`} {...tooltipProps}>
             <span className="fsi-glyph" aria-hidden="true">{LEVELS[level].glyph}</span>
-            <span aria-hidden="true">{scored ? contribution.index.toFixed(2) : "—"}</span>
+            <span aria-hidden={textOnly ? undefined : "true"}>{textOnly ? LEVELS[level].label : scored ? contribution.index.toFixed(2) : "—"}</span>
         </span>
     );
 }

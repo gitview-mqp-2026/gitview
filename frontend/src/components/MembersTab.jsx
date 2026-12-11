@@ -14,12 +14,13 @@ const percent = (value) => `${Number(value.toFixed(1))}%`;
 // Why a member scored what they did: each category's weight, their share of the team's work in it, and the
 // resulting index. Categories nobody worked in are listed as excluded; the rest carry rescaled weights. This is
 // the narrow left column of an expanded card, so the table is compact and the explanation is kept short.
-export function ContributionBreakdown({ contribution }) {
+// hideIndex is for students: no Index column and no explanation of the index scale.
+export function ContributionBreakdown({ contribution, hideIndex = false }) {
     const rows = contribution.categories;
     const scored = rows.some((row) => row.included);
     const note = !scored || contribution.level === "gray"
         ? contributionDescription(contribution)
-        : "1.00 is an equal share. Category scores are capped at 1.25.";
+        : hideIndex ? null : "1.00 is an equal share. Category scores are capped at 1.25.";
 
     return (
         <section className="member-breakdown" aria-label="Contribution by category">
@@ -36,7 +37,7 @@ export function ContributionBreakdown({ contribution }) {
                                 <th scope="col">Category</th>
                                 <th scope="col">Weight</th>
                                 <th scope="col">Share</th>
-                                <th scope="col">Index</th>
+                                {!hideIndex && <th scope="col">Index</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -45,19 +46,19 @@ export function ContributionBreakdown({ contribution }) {
                                     <th scope="row">{row.category}</th>
                                     <td>{percent(row.effectiveWeight)}</td>
                                     <td>{percent(row.share * 100)}</td>
-                                    <td>{row.index.toFixed(2)}</td>
+                                    {!hideIndex && <td>{row.index.toFixed(2)}</td>}
                                 </tr>
                             ) : (
                                 <tr key={row.category} className="is-excluded">
                                     <th scope="row">{row.category}</th>
-                                    <td colSpan={3}>{row.weight === 0 ? "Weight set to 0" : "No team activity"}</td>
+                                    <td colSpan={hideIndex ? 2 : 3}>{row.weight === 0 ? "Weight set to 0" : "No team activity"}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
                 </div>
             )}
-            <p className="member-pane-note">{note}</p>
+            {note && <p className="member-pane-note">{note}</p>}
         </section>
     );
 }

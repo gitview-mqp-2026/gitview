@@ -345,6 +345,23 @@
     gap: var(--space-4);
 }
 
+/* the student page has 5 stats, so they share one row until the screen gets narrow */
+.stats-overview.student-stats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+    .stats-overview.student-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .stats-overview.student-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 .stat-card {
     min-width: 0;
     display: flex;
@@ -641,6 +658,36 @@
     border-radius: var(--radius-sm);
     background: var(--muted);
     font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+/* student page alert row: the icon sits level with the first line of the message */
+.alert {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-inline-start: 2px solid var(--warning);
+    border-radius: var(--radius-sm);
+    background: var(--muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.overview-list > .alert:first-child {
+    margin-top: var(--space-2);
+}
+
+.alert-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 1.4em;
+    color: var(--warning);
+}
+
+.alert-copy {
+    min-width: 0;
     overflow-wrap: anywhere;
 }
 
@@ -3012,5 +3059,6 @@
 }
 
 .student-fsi .fsi-badge {
+    cursor: default; /* no tooltip here, so no help cursor */
     font-size: var(--text-base);
 }

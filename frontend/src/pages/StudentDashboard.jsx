@@ -3,7 +3,9 @@ import { useParams } from "react-router-dom";
 import { AlertTriangle, Bell, CheckCircle2, CircleAlert, ExternalLink, GitCommitHorizontal, GitPullRequest, MessageSquare, Users } from "lucide-react";
 import NavBar from "../components/NavBar.jsx";
 import CommitTable from "../components/CommitTable.jsx";
-import ContributionBadge, { contributionDescription } from "../components/ContributionBadge.jsx";
+import CommitPager from "../components/CommitPager.jsx";
+import { useCommitPage } from "../utils/useCommitPage.js";
+import ContributionBadge from "../components/ContributionBadge.jsx";
 import { ContributionBreakdown } from "../components/MembersTab.jsx";
 import "../App.css";
 
@@ -51,8 +53,9 @@ function StudentDashboard() {
 }
 
 function StudentContent({ data }) {
-    const { course, team, me, commits, alerts, feedback } = data;
-    const index = me.contribution?.index;
+    const { course, team, me, alerts, feedback } = data;
+    const commitPage = useCommitPage({ teamId: team.teamID, studentId: data.student.userID });
+    const { error, loading, total, mergeTotal, retry } = commitPage;
 
     const myStats = [
         { label: "My commits", value: me.commits, icon: GitCommitHorizontal },
@@ -69,10 +72,9 @@ function StudentContent({ data }) {
                     <span className="section-kicker">Student view</span>
                     <div className="student-title-row">
                         <h1>{course?.courseName ?? "My course"}</h1>
-                        <div className="student-fsi" title={contributionDescription(me.contribution)}>
+                        <div className="student-fsi">
                             <span>Fair-Share Index</span>
-                            <strong>{index == null ? "—" : `${Math.round(index * 100)}%`}</strong>
-                            {me.contribution && <ContributionBadge contribution={me.contribution} />}
+                            {me.contribution && <ContributionBadge contribution={me.contribution} textOnly />}
                         </div>
                     </div>
                     <p className="repo-meta">
@@ -86,7 +88,7 @@ function StudentContent({ data }) {
                 </div>
             </section>
 
-            <section className="stats-overview" aria-label="My statistics">
+            <section className="stats-overview student-stats" aria-label="My statistics">
                 {myStats.map(({ label, value, icon: Icon }) => (
                     <article className="stat-card" key={label}>
                         <div className="stat-card-header">
@@ -103,7 +105,6 @@ function StudentContent({ data }) {
                     <header className="overview-card-header">
                         <div>
                             <h2><Bell size={19} aria-hidden="true" /> My alerts</h2>
-                            <p>Activity that may need attention</p>
                         </div>
                         <span className="status-badge status-badge-warning">{alerts.length}</span>
                     </header>
@@ -127,7 +128,6 @@ function StudentContent({ data }) {
                     <header className="overview-card-header">
                         <div>
                             <h2><Users size={19} aria-hidden="true" /> My team</h2>
-                            <p>Totals for the whole team</p>
                         </div>
                         <span className="status-badge">{team.members} {team.members === 1 ? "member" : "members"}</span>
                     </header>
@@ -139,12 +139,11 @@ function StudentContent({ data }) {
                 </article>
             </section>
 
-            {me.contribution && <ContributionBreakdown contribution={me.contribution} />}
+            {me.contribution && <ContributionBreakdown contribution={me.contribution} hideIndex />}
 
             <section className="members-tab">
                 <header className="section-heading">
                     <div>
-                        <span className="section-kicker">From your instructor</span>
                         <h2><MessageSquare size={19} aria-hidden="true" /> Feedback</h2>
                     </div>
                     <span className="status-badge">{feedback.length}</span>
@@ -167,12 +166,26 @@ function StudentContent({ data }) {
             <section className="members-tab">
                 <header className="section-heading">
                     <div>
-                        <span className="section-kicker">Repository history</span>
                         <h2>My commits</h2>
                     </div>
-                    <span className="status-badge">{commits.length}</span>
+                    {!error && !loading && (
+                        <span className="status-badge" title="Merge commits are listed here but not counted in the Commits stat above.">
+                            {mergeTotal > 0 ? `${total - mergeTotal} commits · ${mergeTotal} merges` : `${total} commits`}
+                        </span>
+                    )}
                 </header>
-                <CommitTable commits={commits} label="My commits" emptyMessage="You have no commits in this repository yet." />
+                {error && (
+                    <div className="section-state section-state-error" role="alert">
+                        <CircleAlert size={20} aria-hidden="true" />
+                        Could not load commits: {error}
+                        <button type="button" onClick={retry}>Retry</button>
+                    </div>
+                )}
+                {!error && loading && <div className="section-state" role="status">Loading commits…</div>}
+                {!error && !loading && (
+                    <CommitTable rows={commitPage.rows} total={total} label="My commits" emptyMessage="You have no commits in this repository yet." />
+                )}
+                <CommitPager {...commitPage} label="My commits" />
             </section>
         </>
     );
