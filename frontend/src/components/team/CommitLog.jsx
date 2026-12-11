@@ -13,6 +13,7 @@ function CommitLog({
     page,
     pageCount,
     visibleCommits,
+    repoUrl,
 }) {
     return (
         <section className="significant-commits" aria-labelledby="commit-log-heading">
@@ -36,7 +37,7 @@ function CommitLog({
             )}
 
             {!loading && !error && (
-                <CommitTable rows={visibleCommits} total={total} label="Commit log"
+                <CommitTable rows={visibleCommits} total={total} label="Commit log" repoUrl={repoUrl}
                     emptyMessage="No commits found for this branch." showAuthor />
             )}
             <CommitPager label="Commit log" page={page} pageCount={pageCount} firstShown={firstShown}

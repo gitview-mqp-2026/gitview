@@ -327,6 +327,7 @@ function TeamContent({ teamId }) {
                             expandedId={expandedMemberId}
                             onExpandedChange={showMember}
                             commitsVersion={commitsVersion}
+                            repoUrl={stats?.url}
                         />
                     </>}
                 </div>
@@ -350,6 +351,7 @@ function TeamContent({ teamId }) {
                         <CommitLog
                             {...commitPage}
                             visibleCommits={commitPage.rows}
+                            repoUrl={stats?.url}
                         />
                         <ContributionCategories
                             sectionRef={categorySection}

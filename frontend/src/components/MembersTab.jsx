@@ -62,7 +62,7 @@ function ContributionBreakdown({ contribution }) {
     );
 }
 
-function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
+function MemberCard({ teamId, member, expanded, onToggle, commitsVersion, repoUrl }) {
     const commits = useCommitPage({ teamId, studentId: member.userID, revision: commitsVersion, enabled: expanded });
     const { error, loading, total, mergeTotal, retry } = commits;
     const panelId = `member-detail-${member.userID}`;
@@ -137,6 +137,7 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
                                 rows={commits.rows}
                                 total={total}
                                 label={`${member.name}'s commits`}
+                                repoUrl={repoUrl}
                                 emptyMessage="This member has no commits in this repository."
                             />
                         )}
@@ -150,7 +151,7 @@ function MemberCard({ teamId, member, expanded, onToggle, commitsVersion }) {
 
 // Members and the open card are owned by the parent, so the Overview tab can link straight to one member.
 // commitsVersion changes when file labels change, so open commit lists refetch their tags.
-function MembersTab({ teamId, members, loading, error, expandedId, onExpandedChange, commitsVersion }) {
+function MembersTab({ teamId, members, loading, error, expandedId, onExpandedChange, commitsVersion, repoUrl }) {
     const openCard = useRef(null);
     useEffect(() => {
         const card = openCard.current;
@@ -196,6 +197,7 @@ function MembersTab({ teamId, members, loading, error, expandedId, onExpandedCha
                             expanded={expandedId === member.userID}
                             onToggle={() => onExpandedChange(expandedId === member.userID ? null : member.userID)}
                             commitsVersion={commitsVersion}
+                            repoUrl={repoUrl}
                         />
                     </div>
                 ))}

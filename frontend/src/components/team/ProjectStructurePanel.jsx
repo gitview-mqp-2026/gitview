@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import RepositoryTree from "../RepositoryTree.jsx";
 import LabelingCoverage from "./LabelingCoverage.jsx";
-import { X } from "lucide-react";
+import { GitBranch, X } from "lucide-react";
 
 function ProjectStructurePanel({
     branch,
@@ -55,13 +55,16 @@ function ProjectStructurePanel({
             }}
         >
             <div className="project-structure-content">
-                <div className="project-structure-panel-header">
-                    <div>
+                <header className="project-structure-panel-header">
+                    <div className="project-structure-title">
                         <h2 id="project-structure-heading">Project structure</h2>
                         {(tree || branch) && (
-                            <code title={tree?.commitHash}>
-                                Branch: {tree?.branch ?? branch}{tree && ` @ ${tree.commitHash.slice(0, 7)}`}
-                            </code>
+                            <p className="project-structure-meta" title={tree?.commitHash}>
+                                <GitBranch size={14} aria-hidden="true" />
+                                <span className="sr-only">Branch </span>
+                                <span className="project-structure-branch">{tree?.branch ?? branch}</span>
+                                {tree && <span className="project-structure-commit">@ {tree.commitHash.slice(0, 7)}</span>}
+                            </p>
                         )}
                     </div>
                     <button
@@ -73,7 +76,7 @@ function ProjectStructurePanel({
                     >
                         <X size={18} aria-hidden="true" />
                     </button>
-                </div>
+                </header>
 
                 <LabelingCoverage coverage={coverage} error={coverageError} />
 

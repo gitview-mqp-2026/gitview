@@ -66,6 +66,11 @@ export function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) 
     }
 
     const visible = open && !disabled;
+    // The default branch is listed first, then iteration branches; the rest are dimmed. Nothing is dimmed when a repository
+    // has no iteration branches, and the branch currently being viewed always stays at full strength.
+    const emphasized = (name) => catalog.preferred.includes(name) || name === catalog.defaultBranch;
+    const dimmed = (name) => !!catalog?.preferred?.length && !emphasized(name) && name !== branch;
+    const firstOther = catalog?.preferred?.length ? catalog.branches.find((name) => !emphasized(name)) : undefined;
     const branchLabel = (name) => name === catalog?.defaultBranch ? `${name} (default)` : name;
     const selectedLabel = branch ? branchLabel(branch) : catalog ? "No branch selected" : "Loading branches…";
 
@@ -109,7 +114,11 @@ export function BranchPicker({ branch, catalog, onBranchChange, savingLabels }) 
                     >
                         {catalog.branches.map((name) => (
                             <button
-                                className="team-branch-option"
+                                className={[
+                                    "team-branch-option",
+                                    dimmed(name) && "team-branch-option-dim",
+                                    name === firstOther && "team-branch-option-divided",
+                                ].filter(Boolean).join(" ")}
                                 key={name}
                                 type="button"
                                 role="option"
