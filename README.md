@@ -8,14 +8,25 @@ A full-stack application for viewing a team's git activity (commits, file change
 - **Backend:** Node.js, Express, TypeScript, Prisma Next (`@prisma/orm-postgres`)
 - **Database:** PostgreSQL 15 or newer
 
+## Quick Start (summary)
+
+1. Install the [prerequisites](#prerequisites), then clone the repo and `npm install` in `backend/` and `frontend/` (steps 1-2).
+2. Start PostgreSQL (step 3), create `backend/.env` from the example (step 4), and run `npx prisma db init` in `backend/` (step 5).
+3. Set up **Auth0** ([Authentication](#authentication)) and a **GitHub App** ([GitHub App](#github-app)). The app cannot be used without both: Auth0 for sign-in, the GitHub App to add a course and load its repositories.
+4. Run `npm run dev` in `backend/` and in `frontend/`, open `http://localhost:5173`, and follow [First Run](#first-run).
+
+The detailed steps follow.
+
 ## Prerequisites
 
 Install the following before getting started:
 
 - [Node.js](https://nodejs.org/) 22 or newer, and npm
-- [Git](https://git-scm.com/) (the backend also uses it to clone repositories for analysis)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or another working Docker engine) to run PostgreSQL locally
+- [Git](https://git-scm.com/) (the backend also uses it to clone repositories for analysis; it must be on your `PATH`)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or another working Docker engine) to run PostgreSQL locally. Any PostgreSQL 15+ server works too; just point `DATABASE_URL` at it.
+- A [GitHub](https://github.com/) account. It is used to sign in, and to own or administer the GitHub organization whose repositories you want to view.
 - An [Auth0](https://auth0.com/) tenant (see [Authentication](#authentication))
+- A GitHub App you can install on that organization (see [GitHub App](#github-app))
 
 ## 1. Clone the Repository
 
@@ -81,7 +92,7 @@ docker start gitview-postgres
 
 ## 4. Configure Environment Variables
 
-Copy the example file and edit it:
+Copy the example file (macOS/Linux/Git Bash: `cp`; Windows PowerShell: `Copy-Item`) and edit it:
 
 ```bash
 cp backend/.env.example backend/.env
@@ -93,9 +104,23 @@ DATABASE_URL="postgresql://postgres:postgres@localhost:5432/gitview"
 # Public Auth0 SPA configuration (see Authentication below)
 VITE_AUTH0_DOMAIN="your-tenant.us.auth0.com"
 VITE_AUTH0_CLIENT_ID="your-auth0-spa-client-id"
+
+# GitHub App (see GitHub App below)
+GITHUB_APP_ID="123456"
+GITHUB_APP_PRIVATE_KEY_PATH="./github-app.private-key.pem"
+GITHUB_APP_SLUG="your-github-app-name"
 ```
 
-There is a **single** `.env` file, at `backend/.env`. The backend reads `DATABASE_URL` from it, and Vite is configured to load the `VITE_` values from the same directory, so there is no `frontend/.env`. Optionally set `PORT` there to change the API port (default `3001`).
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string. |
+| `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID` | Yes | Auth0 SPA settings. Without them every page, including `/login`, shows "Auth0 is not configured". |
+| `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH` | Yes, to add courses | Lets the backend act as your GitHub App. The key path is relative to the directory you run the backend from (`backend/`). |
+| `GITHUB_APP_SLUG` | Recommended | Shows the "Install the GitView GitHub App" link in the Add Course form. |
+| `GITHUB_INSTALLATION_ID` | No | Fallback installation for older courses that have no linked organization. |
+| `PORT` | No | API port (default `3001`). |
+
+There is a **single** `.env` file, at `backend/.env`. The backend reads `DATABASE_URL` from it, and Vite is configured to load the `VITE_` values from the same directory, so there is no `frontend/.env`. 
 
 **Never commit `.env` files or credentials to Git.** Only variables prefixed with `VITE_` are exposed to the browser, so never put secrets in them.
 
@@ -170,22 +195,40 @@ return to the protected page they originally requested.
    - Allowed Callback URLs
    - Allowed Logout URLs
    - Allowed Web Origins
-3. Copy the application's domain and client ID into `VITE_AUTH0_DOMAIN` and `VITE_AUTH0_CLIENT_ID` in `backend/.env`. Do not add an Auth0 client secret to a `VITE_` variable because those values are included in the browser bundle.
-4. Restart `npm run dev` in `frontend` after changing `.env`.
+3. Under **Authentication > Social**, enable the **GitHub** connection and turn it on for this application (Applications > your app > Connections). The login page has a single **Continue with GitHub** button and no other sign-in method, so this connection is required.
+4. Copy the application's domain and client ID into `VITE_AUTH0_DOMAIN` and `VITE_AUTH0_CLIENT_ID` in `backend/.env`. Do not add an Auth0 client secret to a `VITE_` variable because those values are included in the browser bundle.
+5. Restart `npm run dev` in `frontend` after changing `.env`.
+
+> Login is enforced in the browser only. The backend API itself does not check who is calling it, so do not expose it to untrusted networks.
 
 For a deployed environment, add its origin (for example,
 `https://gitview.example.com`) to the same three Auth0 settings and provide
 `VITE_AUTH0_DOMAIN` and `VITE_AUTH0_CLIENT_ID` in the build environment.
 
-Auth0 must have database sign-ups enabled for the **Create an account** action
-to work. If the application is invite-only, remove that button or disable
-sign-ups in Auth0.
+## GitHub App
+
+GitView reads course repositories through a GitHub App, which gives read-only access to exactly the repositories you choose, including private ones. You need one to add a course (the Add Course form checks that the App is installed on the organization).
+
+1. On GitHub go to **Settings > Developer settings > GitHub Apps > New GitHub App**.
+2. Give it a name (this becomes the slug in its URL), set any Homepage URL, and **uncheck** "Webhook > Active".
+3. Under **Repository permissions** set **Contents: Read-only** (Metadata: Read-only is added automatically). No other permissions are needed.
+4. Under "Where can this GitHub App be installed?", choose **Only on this account** if you own the organization; otherwise **Any account**. Click **Create GitHub App**.
+5. On the App's page, note the **App ID**, then under **Private keys** click **Generate a private key**. Move the downloaded `.pem` file into `backend/` (`*.pem` is gitignored) and never commit it.
+6. In `backend/.env` set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH` (for example `./github-app.private-key.pem`) and `GITHUB_APP_SLUG` (the last part of the App's URL, `github.com/apps/<slug>`). Restart the backend.
+7. Install the App on your course's GitHub organization (an organization owner must do this; the Add Course form also shows an install link once `GITHUB_APP_SLUG` is set) and give it access to the course repositories.
+
+## First Run
+
+1. Open `http://localhost:5173` and choose **Continue with GitHub**.
+2. On the Courses page click **Add Course**. Enter a name, a term, and the GitHub organization name. GitView links the organization's repositories (by default, those whose names start with `team-`; the match pattern is stored per course) and ingests them. This fails with a clear message if the GitHub App is not installed on that organization.
+3. Open the course. From here you can:
+   - **Sync from GitHub** to link new matching repositories, and **Ingest all** to fetch their commits.
+   - **Analyze one repository** to add a single **public** repository by URL.
+4. Open a team to see its commit log, members, contribution scores and alerts. Use the branch dropdown in the team header to switch the commit log and project structure between branches.
 
 ## Loading Repository Data
 
-Repositories can be added in two ways. Both store the same canonical repository URL, so they land on one `Repository` row.
-
-- **In the app:** opening a team dashboard checks every remote branch and indexes new pushes before loading team totals and alerts. If the check fails, the dashboard shows the last indexed activity. **Analyze Repo** and the course's **Ingest** action also fetch all remote branches. GitView records each commit hash once. **Branch view** switches the commit log and project structure.
+- **In the app:** opening a team dashboard fetches every remote branch and indexes new pushes before loading team totals and alerts. If that check fails, the dashboard shows the last indexed activity. GitView records each commit hash once, no matter how many branches contain it. The course page's **Sync from GitHub**, **Ingest all** and **Analyze one repository** controls load repositories as described in [First Run](#first-run).
 - **From the command line:** ingest a local clone's git log:
 
   ```bash
@@ -193,9 +236,18 @@ Repositories can be added in two ways. Both store the same canonical repository 
   npm run ingest -- --repo-path /path/to/local/repo [--repo-name <name>]
   ```
 
-### Updating an existing installation for paginated commit logs
+Repository mirrors are stored as bare clones in `backend/.repos/` (generated, gitignored).
 
-Deploy the updated backend first. From `backend/`, run `npx tsx src/scripts/backfill-commit-tags.ts` with the target database configured, then deploy the frontend. The command reconciles existing tag links in batches and can be rerun. There is no schema migration.
+### Upgrading an existing installation
+
+After pulling changes, rerun `npx prisma db update` from `backend/` if `contract.prisma` changed (see step 5). If you are upgrading from a version without paginated, tagged commit logs, deploy the updated backend first and run `npx tsx src/scripts/backfill-commit-tags.ts` from `backend/` once, then deploy the frontend. The script reconciles existing commit-tag links in batches and can be rerun. There is no schema migration.
+
+## Running Tests
+
+```bash
+cd backend && npm test
+cd ../frontend && npm test
+```
 
 ## Common Problems
 
@@ -207,7 +259,10 @@ Deploy the updated backend first. From `backend/`, run `npx tsx src/scripts/back
 | Type errors or missing models after editing `contract.prisma` | Run `npm run contract:emit` from `backend/` to regenerate `contract.json` and `contract.d.ts`. |
 | Frontend network error / API requests (`/courses`, `/repositories`, ...) fail | Confirm the backend is running on port 3001 (the Vite proxy target). Restart Vite after editing `.env`. |
 | Blank page or Auth0 configuration error | Confirm `VITE_AUTH0_DOMAIN` and `VITE_AUTH0_CLIENT_ID` are set in `backend/.env` and that `http://localhost:5173` is in all three Auth0 URL settings. |
-| "Couldn't clone that repository" when analyzing | The repository must be public, and `git` must be installed and on your `PATH`. |
+| "Couldn't clone that repository" when analyzing | **Analyze one repository** only accepts public GitHub repositories, and `git` must be installed and on your `PATH`. Private repositories load through the GitHub App (see [GitHub App](#github-app)). |
+| "The GitHub App is not configured" or "Could not read the GitHub App private key" | Set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY_PATH` in `backend/.env`, check the key file exists at that path, and restart the backend. |
+| Add Course says the App is not installed on the organization | Install the GitHub App on that organization (an owner must do this) and grant it the course repositories, then try again. |
+| Login button does nothing useful or Auth0 reports the connection is disabled | Enable the **GitHub** social connection for your Auth0 application (see [Authentication](#authentication)). |
 | `npm run dev` fails | Confirm dependencies were installed in the correct directory (`backend` and `frontend`). |
 
 ## Development Notes

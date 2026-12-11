@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitView — Product &amp; Technical Specification</title>
+<style>
+  :root {
+    --bg: #0d1b2a; --bg-deep: #070b13; --panel: #14253a; --card: #1d304a; --muted-bg: #182b43;
+    --fg: #f4f7fb; --muted: #9fb3cc; --border: #31465f; --border-strong: #526a86;
+    --link: #8ea0ff; --primary: #5264d7;
+    --ok: #86ddb2; --warn: #ffd39a; --bad: #ff9da3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.6; font-size: 16px; }
+  a { color: var(--link); }
+  .layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 100vh; }
+  nav.toc { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; padding: 1.25rem 1rem 2rem; background: var(--bg-deep); border-right: 1px solid var(--border); font-size: .875rem; }
+  nav.toc .brand { font-weight: 700; font-size: 1.05rem; letter-spacing: -.01em; margin-bottom: .15rem; }
+  nav.toc .sub { color: var(--muted); font-size: .75rem; margin-bottom: 1rem; }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; }
+  nav.toc li { margin: 0; }
+  nav.toc a { display: block; padding: .25rem .5rem; color: var(--muted); text-decoration: none; border-radius: .4rem; }
+  nav.toc a:hover { color: var(--fg); background: var(--panel); }
+  nav.toc .l2 a { padding-left: 1.25rem; font-size: .8rem; }
+  main { padding: 2.5rem clamp(1rem, 4vw, 3.5rem) 5rem; max-width: 62rem; }
+  header.doc h1 { margin: 0 0 .25rem; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.03em; }
+  header.doc p { margin: .25rem 0; color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .75rem; font-size: .85rem; color: var(--muted); }
+  .meta span b { color: var(--fg); font-weight: 600; }
+  section { margin-top: 3rem; scroll-margin-top: 1rem; }
+  h2 { font-size: 1.6rem; letter-spacing: -.02em; margin: 0 0 .75rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.15rem; margin: 2rem 0 .5rem; letter-spacing: -.01em; scroll-margin-top: 1rem; }
+  h4 { font-size: 1rem; margin: 1.25rem 0 .35rem; color: var(--fg); }
+  p { margin: .5rem 0; }
+  ul, ol { padding-left: 1.4rem; margin: .5rem 0; }
+  li { margin: .2rem 0; }
+  code { font-family: var(--mono); font-size: .86em; background: var(--muted-bg); border: 1px solid var(--border); padding: .08em .35em; border-radius: .3rem; overflow-wrap: anywhere; }
+  pre { background: var(--bg-deep); border: 1px solid var(--border); border-radius: .6rem; padding: .85rem 1rem; overflow-x: auto; font-size: .82rem; line-height: 1.5; }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+  .table-wrap { overflow-x: auto; margin: .75rem 0; border: 1px solid var(--border); border-radius: .6rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+  th, td { text-align: left; padding: .5rem .7rem; vertical-align: top; border-bottom: 1px solid var(--border); }
+  th { background: var(--panel); font-weight: 650; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td code { white-space: normal; }
+  .callout { margin: 1rem 0; padding: .75rem 1rem; border-radius: .6rem; border: 1px solid var(--border); border-left-width: 4px; background: var(--panel); }
+  .callout.note { border-left-color: var(--link); }
+  .callout.warn { border-left-color: var(--warn); }
+  .callout.bad { border-left-color: var(--bad); }
+  .callout.ok { border-left-color: var(--ok); }
+  .callout > b:first-child { display: block; margin-bottom: .15rem; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: .5rem; margin: 1rem 0; }
+  .flow .step { flex: 1 1 11rem; background: var(--panel); border: 1px solid var(--border); border-radius: .6rem; padding: .6rem .75rem; font-size: .85rem; }
+  .flow .step b { display: block; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--link); margin-bottom: .15rem; }
+  .arch { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; margin: 1rem 0; }
+  .arch .box { background: var(--panel); border: 1px solid var(--border); border-radius: .7rem; padding: .75rem .9rem; font-size: .86rem; }
+  .arch .box h4 { margin: 0 0 .25rem; }
+  .tag { display: inline-block; font-size: .72rem; padding: .05rem .5rem; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted); vertical-align: middle; }
+  .pill { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .78rem; border: 1px solid; }
+  .pill.green { color: var(--ok); border-color: var(--ok); } .pill.yellow { color: var(--warn); border-color: var(--warn); }
+  .pill.red { color: var(--bad); border-color: var(--bad); } .pill.gray { color: var(--muted); border-color: var(--muted); }
+  .cat { display: inline-block; padding: .05rem .6rem; border-radius: 999px; font-size: .78rem; border: 1px solid; white-space: nowrap; }
+  .cat.db { color: #9ce7f5; background: #143c4a; border-color: #2b7181; } .cat.rt { color: #ffd09a; background: #4a2c15; border-color: #8f5a2e; }
+  .cat.tc { color: #c7b8ff; background: #352b59; border-color: #6651a8; } .cat.fm { color: #ffb3cb; background: #4a2130; border-color: #92425f; }
+  .cat.st { color: #edb6ff; background: #40204c; border-color: #844f96; } .cat.ts { color: #9ce5bd; background: #173c30; border-color: #32785c; }
+  .cat.ap { color: #f4dc87; background: #443914; border-color: #85702d; }
+  .formula { font-family: var(--mono); background: var(--bg-deep); border: 1px solid var(--border); border-radius: .6rem; padding: .7rem 1rem; font-size: .85rem; overflow-x: auto; }
+  dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .5rem 0; }
+  dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; }
+  .small { font-size: .85rem; color: var(--muted); }
+  details { margin: .6rem 0; } summary { cursor: pointer; font-weight: 600; }
+  footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .85rem; }
+  @media (max-width: 62rem) { .layout { grid-template-columns: 1fr; } nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); } }
+  @media print {
+    :root { --bg:#fff; --bg-deep:#f6f7f9; --panel:#f6f7f9; --card:#fff; --muted-bg:#eef0f3; --fg:#111; --muted:#444; --border:#c9ced6; --border-strong:#888; --link:#1a3dbf; --ok:#0a7a45; --warn:#9a5b00; --bad:#b3261e; }
+    .layout { display: block; } nav.toc { display: none; } main { max-width: none; padding: 0; }
+    section { break-inside: auto; } h2, h3 { break-after: avoid; } .table-wrap, pre, .callout { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc" aria-label="Table of contents">
+  <div class="brand">GitView</div>
+  <div class="sub">Specification</div>
+  <ol>
+    <li><a href="#overview">1. Overview</a></li>
+    <li><a href="#setup">2. Running it locally</a></li>
+    <li><a href="#pages">3. Pages &amp; navigation</a></li>
+    <li class="l2"><a href="#login">Login &amp; auth</a></li>
+    <li class="l2"><a href="#courses">Courses &amp; Add Course</a></li>
+    <li class="l2"><a href="#course-dash">Course dashboard</a></li>
+    <li class="l2"><a href="#team">Team dashboard</a></li>
+    <li><a href="#ingestion">4. Ingestion pipeline</a></li>
+    <li><a href="#branching">5. Branching</a></li>
+    <li><a href="#alignment">6. File alignment (tagging)</a></li>
+    <li><a href="#scoring">7. Contribution scoring</a></li>
+    <li><a href="#alerts">8. Alerting</a></li>
+    <li><a href="#roster">9. Roster</a></li>
+    <li><a href="#model">10. Data model</a></li>
+    <li><a href="#api">11. API reference</a></li>
+    <li><a href="#a11y">12. Accessibility &amp; UX</a></li>
+    <li><a href="#limits">13. Limitations &amp; gotchas</a></li>
+    <li><a href="#constants">14. Constants cheat sheet</a></li>
+    <li><a href="#changes">15. Recent changes</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="doc">
+  <h1>GitView — Product &amp; Technical Specification</h1>
+  <p>What the app does, what every screen shows, and exactly how ingestion, branching, file alignment, scoring, alerting and the roster work.</p>
+  <div class="meta">
+    <span><b>Generated:</b> 2026-12-11</span>
+    <span><b>Source:</b> <code>main</code> @ <code>67e58bc</code> (includes merged PR #9, <code>branch-and-gitlink</code>)</span>
+    <span><b>Method:</b> read from the source code; key constants spot-checked</span>
+  </div>
+  <div class="callout note">
+    <b>How to read this document</b>
+    Everything here describes behavior found in the code, not intended behavior. Where the code and the README disagree, the code is described and the disagreement is listed in <a href="#limits">section 13</a>. Items I could not confirm are marked <span class="tag">unverified</span>.
+  </div>
+</header>
+
+<!-- ============================ 1. OVERVIEW ============================ -->
+<section id="overview">
+  <h2>1. Overview</h2>
+  <p>GitView shows instructors what each student team in a course has actually done in git. It pulls every team's GitHub repository, records each commit and the files it changed, lets the instructor <em>tag the project's files by purpose</em> (database, routes, templates…), and from those tags computes a per-student <strong>Fair-Share Index</strong>, an <strong>alert feed</strong> (inactivity, last-minute batch commits, uneven work), and browsable commit logs.</p>
+
+  <h3>Who uses it</h3>
+  <ul>
+    <li><strong>Instructors</strong> — the only user type with a UI. They sign in with GitHub through Auth0, add courses linked to a GitHub organization, and review teams.</li>
+    <li><strong>Students</strong> exist only as data: people derived from commit authors or from a roster CSV. They have no logins and no screens.</li>
+  </ul>
+
+  <h3>Core concepts (glossary)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Term</th><th>Meaning</th></tr>
+    <tr><td>Course</td><td>A class, with a name, term and (usually) a linked GitHub organization. Owns contribution weights and alert settings.</td></tr>
+    <tr><td>Team / Repository</td><td>The same thing. One GitHub repository = one team. The database table is <code>Repository</code>; its key is <code>teamID</code>.</td></tr>
+    <tr><td>Student / Member</td><td>A person attached to exactly one team. Created automatically from commit authors, or from the roster CSV.</td></tr>
+    <tr><td>Mirror</td><td>A bare git clone of a repository kept on the server in <code>backend/.repos/</code>. All git reading happens against mirrors.</td></tr>
+    <tr><td>Category</td><td>One of seven fixed purposes a file can be tagged with: Database, Routes/Endpoints, Templates/Components, Forms, Styling, Testing, App-setup.</td></tr>
+    <tr><td>Label</td><td>An instructor's tag attaching a category to a file path or a directory path in one repository.</td></tr>
+    <tr><td>Fair-Share Index (FSI)</td><td>A number per student; 1.00 means "an equal share of the team's labeled work", weighted by category.</td></tr>
+    <tr><td>Iteration branch</td><td>A branch named <code>iteration&lt;number&gt;</code> (the course's sprint branches). Treated specially in the branch picker.</td></tr>
+  </table></div>
+
+  <h3>Architecture</h3>
+  <div class="arch">
+    <div class="box"><h4>Browser (React + Vite)</h4>Dev server on <code>:5173</code>. Tailwind + a large hand-written <code>App.css</code>. Routes with React Router. Auth0 SPA SDK.</div>
+    <div class="box"><h4>Vite proxy</h4>Forwards <code>/repositories</code>, <code>/commits</code>, <code>/courses</code>, <code>/github-app</code> to <code>http://localhost:3001</code>. Page routes like <code>/course/…</code> and <code>/team/…</code> stay with Vite.</div>
+    <div class="box"><h4>Express API (TypeScript)</h4>Port <code>3001</code> (<code>PORT</code>). Open CORS, JSON bodies, <strong>no authentication</strong>. Uses Prisma Next to talk to Postgres, and shells out to <code>git</code>.</div>
+    <div class="box"><h4>PostgreSQL 15+</h4>All persistent data: courses, repositories, students, commits, file changes, labels, tags, alerts, branches.</div>
+    <div class="box"><h4>Git mirrors</h4><code>backend/.repos/&lt;sha1(url)[:16]&gt;.git</code>. Bare clones; always updated from GitHub, never edited.</div>
+    <div class="box"><h4>External services</h4><strong>GitHub</strong> (git over HTTPS; the GitHub App REST API for org repos and private access) and <strong>Auth0</strong> (login via the GitHub social connection).</div>
+  </div>
+
+  <h3>Tech stack</h3>
+  <ul>
+    <li><strong>Frontend:</strong> React, Vite, Tailwind CSS, React Router, <code>@auth0/auth0-react</code>, <code>lucide-react</code> icons.</li>
+    <li><strong>Backend:</strong> Node 22+, Express 5, TypeScript (run with <code>tsx</code>), Prisma Next (<code>@prisma/orm-postgres</code>), <code>csv-parse</code>/<code>csv-stringify</code>, <code>temporal-polyfill</code>.</li>
+    <li><strong>Database:</strong> PostgreSQL 15 or newer.</li>
+  </ul>
+</section>
+
+<!-- ============================ 2. SETUP ============================ -->
+<section id="setup">
+  <h2>2. Running it locally</h2>
+  <ol>
+    <li><strong>Prerequisites:</strong> Node.js 22+, Git on the <code>PATH</code> (the backend shells out to it), PostgreSQL (the README uses Docker), and an Auth0 tenant.</li>
+    <li><strong>Install:</strong> <code>npm install</code> in <code>backend/</code> and in <code>frontend/</code> (nothing at the repo root).</li>
+    <li><strong>Database:</strong> a PostgreSQL 17 container named <code>gitview-postgres</code> with <code>postgres/postgres</code>, database <code>gitview</code>, port 5432, is the README's example. Credentials there are development-only.</li>
+    <li><strong>Environment:</strong> a single file, <code>backend/.env</code> (copy <code>.env.example</code>): <code>DATABASE_URL</code>, <code>VITE_AUTH0_DOMAIN</code>, <code>VITE_AUTH0_CLIENT_ID</code>, optional <code>PORT</code>. Vite is configured to read this same file (<code>envDir: ../backend</code>), so there is no <code>frontend/.env</code>. Only <code>VITE_</code>-prefixed values reach the browser.</li>
+    <li><strong>Schema:</strong> from <code>backend/</code> run <code>npx prisma db init</code> (creates every table and signs the database), then <code>npx prisma db verify</code> to check. After pulling a branch that changes <code>contract.prisma</code>, use <code>npx prisma db update</code>.</li>
+    <li><strong>Run:</strong> <code>npm run dev</code> in <code>backend/</code> (API on 3001) and in <code>frontend/</code> (UI on 5173).</li>
+  </ol>
+  <div class="callout warn"><b>Known setup trap</b><code>prisma db migrate</code> (replaying <code>backend/migrations/</code>) fails on an empty database because the <code>add_course</code> migration references a table the baseline never creates. Use <code>db init</code> for fresh databases.</div>
+  <div class="callout note"><b>Optional: private repos &amp; org sync</b>The GitHub App features need <code>GITHUB_APP_ID</code>, <code>GITHUB_APP_PRIVATE_KEY_PATH</code> and (for the install link) <code>GITHUB_APP_SLUG</code>, plus optionally <code>GITHUB_INSTALLATION_ID</code> as a fallback. Without them, only manually-analyzed <em>public</em> repositories work.</div>
+  <div class="callout note"><b>Auth0 settings</b>Create a Single Page Application. Add <code>http://localhost:5173</code> to Allowed Callback URLs, Allowed Logout URLs and Allowed Web Origins. The GitHub social connection must be enabled, because it is the only login method the UI offers.</div>
+  <p class="small">The Vite proxy target is hard-coded to <code>localhost:3001</code>; changing <code>PORT</code> also requires editing <code>frontend/vite.config.js</code>.</p>
+</section>
+
+<!-- ============================ 3. PAGES ============================ -->
+<section id="pages">
+  <h2>3. Pages &amp; navigation</h2>
+
+  <h3>Route map</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Path</th><th>Page</th><th>Access</th><th>Notes</th></tr>
+    <tr><td><code>/login</code></td><td>Login</td><td>Public</td><td>Redirects away if already signed in.</td></tr>
+    <tr><td><code>/</code></td><td>Courses (instructor dashboard)</td><td>Signed in</td><td>List of courses + Add Course.</td></tr>
+    <tr><td><code>/course/:courseId</code></td><td>Course dashboard</td><td>Signed in</td><td>Team repositories, sync/ingest, contribution weights.</td></tr>
+    <tr><td><code>/course/:courseId/roster</code></td><td>Roster</td><td>Signed in</td><td>Students grouped by team; CSV import/export; edit/merge/remove.</td></tr>
+    <tr><td><code>/team</code></td><td>(redirect)</td><td>Signed in</td><td>Redirects to the repository with the <em>highest teamID</em> across all courses, or to <code>/</code> if there are none.</td></tr>
+    <tr><td><code>/team/:teamId</code></td><td>Team dashboard</td><td>Signed in</td><td>Query params: <code>?tab=members</code>, <code>?member=&lt;userID&gt;</code>, <code>?branch=&lt;name&gt;</code>.</td></tr>
+    <tr><td><code>*</code></td><td>(redirect)</td><td>—</td><td>Any unknown path goes to <code>/</code>.</td></tr>
+  </table></div>
+  <p>All pages except Login are lazy-loaded behind a "Loading page…" fallback. "Signed in" is enforced <strong>only in the browser</strong> (see <a href="#login">Login &amp; auth</a>).</p>
+
+  <h3>Global layout</h3>
+  <ul>
+    <li><strong>Top bar:</strong> a "Skip to content" link; the GitView logo (links to <code>/</code>); on the team page a <em>Project structure</em> button; breadcrumbs; on the right the signed-in user's avatar/name/email and a <em>Log out</em> button.</li>
+    <li><strong>Breadcrumbs</strong> appear only with two or more crumbs: <code>Courses / &lt;course&gt;</code>, <code>Courses / &lt;course&gt; / Roster</code>, <code>Courses / &lt;course&gt; / &lt;repo&gt;</code>. The parent crumb has a back-arrow icon; the last crumb is the current page.</li>
+    <li><strong>Focus:</strong> on every route change the main content receives focus (no scroll).</li>
+  </ul>
+
+  <h3 id="login">Login &amp; authentication</h3>
+  <ul>
+    <li><strong>Login page:</strong> an animated ASCII background (glowing lanes of hex-style glyphs that flow into the card and scatter out of its right edge; it pauses when the tab is hidden, scrolled off-screen, or the OS "reduce motion" setting is on, and a small <em>Pause/Resume background animation</em> button in the corner lets the user stop it), a card titled "Sign in to GitView" and a single button, <em>Continue with GitHub</em>, which starts Auth0 login with <code>connection: "github"</code>. While redirecting it reads "Connecting to GitHub…" and is disabled. Errors appear in a banner above the button.</li>
+    <li><strong>After login:</strong> Auth0 returns to the site origin; the app navigates to the page originally requested. Only same-site paths are accepted as return targets (must start with a single <code>/</code>, no <code>//</code>, no backslashes), which prevents open redirects.</li>
+    <li><strong>Protected routes:</strong> while checking, "Checking your session…"; on an Auth0 error, "We could not verify your session" with a <em>Return to login</em> link; otherwise unauthenticated visitors are sent to <code>/login</code> remembering where they were headed.</li>
+    <li><strong>Misconfiguration:</strong> if <code>VITE_AUTH0_DOMAIN</code> or <code>VITE_AUTH0_CLIENT_ID</code> is missing, the whole app (even <code>/login</code>) shows "Auth0 is not configured".</li>
+    <li><strong>Token storage:</strong> Auth0 session cached in <code>localStorage</code>; scope <code>openid profile email</code>; no API audience.</li>
+  </ul>
+  <div class="callout bad"><b>The API has no authentication or authorization</b>The backend never validates an Auth0 token; the frontend never sends one. Every endpoint is publicly callable by anyone who can reach port 3001, and CORS is fully open. Route protection is a client-side convenience only. All courses belong to one placeholder instructor (<code>instructor@gitview.local</code>), and an Auth0 identity is not linked to any user record. The code comments acknowledge this ("Auth isn't wired to the API yet").</div>
+
+  <h3 id="courses">Courses page (<code>/</code>) &amp; Add Course</h3>
+  <ul>
+    <li>Heading "Courses" and an <em>Add Course</em> button. Loads <code>GET /courses</code>.</li>
+    <li><strong>States:</strong> "Loading courses…"; error with <em>Retry</em>; empty "No courses yet. Add a course to connect its team repositories."</li>
+    <li><strong>List rows</strong> (each a link to the course): course name, GitHub org in code style, term, and "N team(s)".</li>
+    <li>A status notice appears above the list only when an add partly failed (see below).</li>
+  </ul>
+  <h4>Add Course dialog</h4>
+  <ul>
+    <li>Modal dialog; focus starts in "Course name"; Esc/close/Cancel are disabled while saving.</li>
+    <li><strong>Fields (all required):</strong> Course name, Course term, GitHub organization name. If the server has a GitHub App slug configured, the dialog shows <em>"Step 1: Install the GitView GitHub App"</em> (link to the install page) and relabels the org field "Step 2".</li>
+    <li><strong>Submit runs three calls in order:</strong> <code>POST /courses</code> → <code>POST /courses/:id/sync</code> → <code>POST /courses/:id/ingest</code>. If creating the course fails, the error shows in the dialog. If sync or ingest fails, the course is kept and the page shows "&lt;name&gt; was saved, but its repositories could not be loaded: …".</li>
+    <li>The repo-name pattern is not in the form; the server defaults it to <code>^team-</code>.</li>
+  </ul>
+
+  <h3 id="course-dash">Course dashboard (<code>/course/:courseId</code>)</h3>
+  <ul>
+    <li><strong>Header:</strong> course name, <code>term · org</code>, and a <em>View roster →</em> link. Loading/error/"Course unavailable." states.</li>
+    <li><strong>Team repositories</strong> group with two actions:
+      <ul>
+        <li><em>Sync from GitHub</em> — links the organization's matching repositories to the course. Shows "Found N team repositories (M new)."</li>
+        <li><em>Ingest all</em> — starts the background ingest of every synced repository (see <a href="#ingestion">section 4</a>). Disabled while syncing, starting, running, with no repositories, or before the first status arrives.</li>
+      </ul></li>
+    <li><strong>Ingest progress:</strong> polls every 3 s while running. Shows "Ingesting x / y…" with a progress bar; when done, "Last ingest finished. X of Y repositories succeeded." plus a list of failures ("name — error"). If polling errors, "Ingest progress is temporarily unavailable. Retrying…" and it keeps retrying.</li>
+    <li><strong>Analyze one repository</strong> (collapsible; open by default only when the list is empty): paste a public GitHub URL → <code>POST /repositories/analyze</code> → jumps to that team's page. This is the manual way to add a single public repo to a course.</li>
+    <li><strong>Repository list:</strong> name, URL, commit count (includes merges), last commit date; each row links to the team dashboard.</li>
+    <li><strong>Contribution weights panel</strong> (collapsed): see <a href="#weights">section 7.5</a>.</li>
+  </ul>
+  <p class="small">The course page has no alerts and no statistics; those live on the team page.</p>
+
+  <h3 id="team">Team dashboard (<code>/team/:teamId</code>)</h3>
+  <h4>What happens on open</h4>
+  <ol>
+    <li>The page immediately calls <code>POST /repositories/:id/refresh</code> (once per team). While it runs, a notice reads "Checking for new commits across all branches…" and the branch list, stats, members and label coverage wait for it.</li>
+    <li>The refresh asks GitHub for the current branch tips and only re-fetches/re-ingests if they differ from what is stored. If it fails (or the branch index is missing) the page still loads and says "Showing the last indexed activity." or "Could not check for new commits."</li>
+    <li>It then loads the branch catalog, stats, members, the course name (for the breadcrumb), the commit log, and (lazily) the project tree and label coverage.</li>
+  </ol>
+  <div class="callout note"><b>No "Analyze Repo" button</b>The README mentions one; there isn't one on the team page. Refreshing is automatic on open. The only manual analyze control is on the Course dashboard.</div>
+
+  <h4>Header, tabs and branch picker</h4>
+  <ul>
+    <li><strong>Header:</strong> repository name; "N member(s) · GitHub repository ↗" linking to GitHub.</li>
+    <li><strong>Tabs:</strong> <em>Overview</em> and <em>Members</em> (stored in <code>?tab=</code>). Arrow keys move focus (wrapping), Home/End jump; Enter/click activates.</li>
+    <li><strong>Branch picker:</strong> see <a href="#branching">section 5</a>. It scopes <em>only</em> the commit log and the project-structure tree.</li>
+  </ul>
+
+  <h4>Overview tab</h4>
+  <ol>
+    <li><strong>Repository summary · All branches.</strong> Commits (every commit by team students, <em>including</em> merges), PRs merged (distinct PR numbers found in commit subjects <code>Merge pull request #N</code> or <code>(#N)</code>), and Active alerts. Skeletons while loading; "—" on error.</li>
+    <li><strong>Alerts card</strong> — see <a href="#alerts">section 8</a>.</li>
+    <li><strong>Members card</strong> — up to five members (avatar, name, "N commits · M PRs"), each opening the Members tab on that person; "View all N members". Empty: "No members assigned".</li>
+    <li><strong>Commit log</strong> — "N total"; 10 per page; columns Subject, Author, Date, Hash, "Categories from files". The subject and the 7-character hash link to the commit on GitHub (new tab). Pager: Previous / "Page X of Y · a–b of N" / Next. On narrow screens the table becomes a list. See <a href="#commit-log">commit log details</a>.</li>
+    <li><strong>Major contribution categories</strong> — seven accordion cards (one open at a time), each listing the directly-labeled paths in that category with a two-step Remove. See <a href="#alignment">section 6</a>.</li>
+  </ol>
+
+  <h4>Members tab</h4>
+  <ul>
+    <li>One card per member, sorted by commits (descending) then name. Collapsed header: avatar initials, name, <code>@username</code>, a contribution badge, chevron.</li>
+    <li><strong>Stats on each card:</strong> Commits (excludes merges), PRs merged, Fair-Share Index (as a percent of an equal share, or "—"), Lines added, Lines removed, Last commit.</li>
+    <li><strong>Expanding</strong> (one at a time; deep-linkable with <code>?member=</code>; focus moves to the card): a "Contribution by category" table (Category / Weight / Share / Index, with excluded categories explained) next to that member's own commit list (same table, no Author column, own pager, "N commits · M merges"). The member commit list is <strong>not</strong> filtered by the branch picker.</li>
+  </ul>
+
+  <h4 id="structure-panel">Project structure panel</h4>
+  <ul>
+    <li>Opened from the top-bar <em>Project structure</em> button (labelled "Files" on small screens). A left-side modal dialog; Esc, backdrop click or the close button dismiss it and focus returns to the button.</li>
+    <li><strong>Header:</strong> title, then the branch and <code>@ &lt;short commit&gt;</code> the tree was read from.</li>
+    <li><strong>Label coverage</strong> block and the <strong>file tree</strong> — described in <a href="#alignment">section 6</a>.</li>
+  </ul>
+</section>
+
+<!-- ============================ 4. INGESTION ============================ -->
+<section id="ingestion">
+  <h2>4. Ingestion pipeline</h2>
+  <p>Ingestion turns a GitHub repository into rows: commits, per-commit file changes, students, branch tips and branch membership. Everything flows through one function (<code>ingestRepo</code>) regardless of how it is triggered.</p>
+
+  <h3>Ways to trigger it</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Trigger</th><th>Where</th><th>Behavior</th></tr>
+    <tr><td>Open a team page</td><td><code>POST /repositories/:id/refresh</code></td><td>Compares remote branch tips with the stored snapshot; fetches/ingests only if they differ. Uses a repo-scoped GitHub App token when available, otherwise public access.</td></tr>
+    <tr><td>Analyze one repo by URL</td><td>Course page → <code>POST /repositories/analyze</code></td><td>Always fetches and ingests (deduplicating commits). Public repos only; needs a course. Links the repo to that course.</td></tr>
+    <tr><td>Course "Ingest all"</td><td><code>POST /courses/:id/ingest</code></td><td>Background job, one repo at a time, always fetches (does not use the skip snapshot). Per-repo token narrowed to that one repo.</td></tr>
+    <tr><td>CLI</td><td><code>npm run ingest -- --repo-path …</code></td><td>Ingests a local clone's log. <strong>Does not</strong> write branch rows (see limitations).</td></tr>
+  </table></div>
+
+  <h3>Step by step</h3>
+  <div class="flow">
+    <div class="step"><b>1 Validate URL</b>Accept https / http / ssh / scp forms; reject credentials, ports, IPs, bad hosts; resolve DNS and block private ranges.</div>
+    <div class="step"><b>2 Mirror</b>Bare-clone into <code>.repos/</code>, or fetch all branches into the existing mirror (with prune).</div>
+    <div class="step"><b>3 Skip check</b>If the mirror's branch tips equal the stored snapshot, stop (nothing new).</div>
+    <div class="step"><b>4 Read log</b><code>git log --numstat -w -M</code> over every branch tip.</div>
+    <div class="step"><b>5 Filter &amp; match</b>Drop bots; skip commits already stored; map each author to a student.</div>
+    <div class="step"><b>6 Store</b>Per commit, one transaction: commit row, file changes, tags.</div>
+    <div class="step"><b>7 Branches</b>Rebuild branch tips and which commits belong to each branch.</div>
+  </div>
+
+  <h3>1 · URL validation &amp; safety</h3>
+  <ul>
+    <li><strong>Accepted:</strong> <code>https://host/owner/repo(.git)</code>; <code>http://</code> (upgraded to https); <code>ssh://git@host/owner/repo</code>; <code>git@host:owner/repo</code>. Max 300 characters. Each path segment must match <code>[A-Za-z0-9._-]+</code>; a trailing <code>.git</code> is stripped.</li>
+    <li><strong>Rejected:</strong> other schemes (<code>file://</code>, <code>ext::</code>, <code>git://</code>), embedded credentials, ports, query strings, IP-address hosts, malformed hostnames.</li>
+    <li><strong>Canonical form</strong> <code>https://host/owner/repo</code> is the repository's identity in the database. <strong>Any</strong> public host is accepted (not only github.com).</li>
+    <li><strong>SSRF guard:</strong> the host is resolved and refused if any address is private/loopback/link-local/CGNAT (IPv4 0/8, 10/8, 127/8, 169.254/16, 172.16/12, 192.168/16, 100.64/10; IPv6 <code>::1</code>, <code>::</code>, <code>fc</code>, <code>fd</code>, <code>fe80</code>, <code>::ffff:</code>).</li>
+  </ul>
+
+  <h3>2 · Mirror, clone and fetch</h3>
+  <ul>
+    <li>Mirror path: <code>backend/.repos/&lt;first 16 hex of sha1(canonical URL)&gt;.git</code>, created with <code>git clone --bare</code>.</li>
+    <li>Every git call runs with <code>-c protocol.allow=never -c protocol.https.allow=always -c credential.helper=</code> and <code>GIT_TERMINAL_PROMPT=0</code>. Clone timeout is <strong>120 s</strong> (SIGKILL).</li>
+    <li><strong>Private repos:</strong> the installation token is passed as an HTTP header via git's config environment (<code>http.https://github.com/.extraheader</code>), never in the URL, argv, or <code>.git/config</code>.</li>
+    <li><strong>Updating an existing mirror:</strong> <code>git ls-remote --symref</code> reads the remote's default branch and (with a snapshot) branch tips; if tips differ it runs <code>git fetch --atomic --prune +refs/heads/*:refs/heads/*</code> and points mirror HEAD at the remote default branch.</li>
+    <li>Only <code>refs/heads/*</code> are tracked — <strong>not</strong> tags or pull-request refs.</li>
+    <li><strong>Concurrency:</strong> one in-flight analysis per URL (in this process). A second manual analyze gets <code>409 "That repository is already being analyzed."</code>; a refresh joins the running one.</li>
+    <li><strong>Errors:</strong> timeout → 504 "Cloning took too long. Try a smaller repository."; other git failures → 422 ("Couldn't clone that repository. Check the URL and that it is public." or, with a token, "Couldn't fetch that repository. Check that the GitHub App is installed on it.").</li>
+  </ul>
+
+  <h3>3–4 · Skip check and reading the log</h3>
+  <ul>
+    <li>If, after fetching, the mirror's <em>set of branch tips</em> equals the stored <code>RepositoryBranch</code> snapshot, ingestion is skipped and the result is all zeros.</li>
+    <li>The log command is <code>git log --pretty=format:… --numstat -w -M</code> fed the unique branch-tip hashes on stdin. <code>-w</code> ignores whitespace-only edits; <code>-M</code> detects renames, and a rename is stored under its <em>new</em> path.</li>
+    <li>Per commit it records: hash, parents (→ <code>isMerge</code> when more than one), author name and email (lower-cased), <strong>author</strong> time (not committer time), committer name, refs, subject, body, and per-file additions/deletions (binary files count as 0).</li>
+  </ul>
+
+  <h3>5 · Filtering and student matching</h3>
+  <h4>Bots are dropped</h4>
+  <p>A commit is a bot if the author name or email contains <code>[bot]</code> (case-insensitive), or the GitHub noreply username ends with <code>[bot]</code>, or is <code>github-actions</code>, <code>github-classroom</code> or <code>dependabot</code>. Bot commits are never stored, so they appear nowhere.</p>
+  <h4>Idempotency</h4>
+  <p>The commit hash is the primary key <em>across the whole database</em>. Ingest loads every stored hash and only inserts hashes it has not seen, so re-running is safe. The first repository to store a commit owns it.</p>
+  <h4>Mapping a commit author to a student (first unique match wins)</h4>
+  <ol>
+    <li>Run-local cache for the identity.</li>
+    <li><strong>Aliases</strong> on that team: <code>email:&lt;email&gt;</code>, <code>github:&lt;username from noreply email&gt;</code>, <code>github:&lt;author name if it looks like a username&gt;</code>.</li>
+    <li>A student whose GitHub username equals the commit's GitHub username (or whose email is the noreply form of it).</li>
+    <li>The email's local part (letters/digits only) equals a student's normalized username.</li>
+    <li>The author name equals a student's name (trimmed, lower-cased, spaces collapsed).</li>
+    <li>Cross-matches between email local parts and names.</li>
+  </ol>
+  <p>Only a <em>unique</em> match is used. With none (or several), a new User (keyed by email, or <code>name@unknown</code>) and a Student on this team are created. A unique match also back-fills a student's missing username/name; the GitHub profile name is looked up unauthenticated (<code>api.github.com/users/…</code>) and cached per run.</p>
+
+  <h3>6 · Storing</h3>
+  <p>For each new human commit, one transaction: lock the repository row, insert the Commit, insert its FileChange rows, then compute its category tags. A failure cannot leave a commit without its files.</p>
+
+  <h3>7 · Branch sync</h3>
+  <p>In one transaction, for each branch tip: upsert the <code>RepositoryBranch</code> (tip hash, time), delete and rebuild its <code>CommitBranch</code> rows (every ancestor commit that exists in the database, via <code>git rev-list</code>); branches no longer in the mirror are deleted. Commit rows are never deleted.</p>
+
+  <h3>Course-level flows (GitHub App)</h3>
+  <ul>
+    <li><strong>Create course:</strong> name and term required; org validated by <code>^[A-Za-z0-9][A-Za-z0-9-]{0,38}$</code>; <code>repoPattern</code> defaults to <code>^team-</code> (case-insensitive, ≤100 chars, must compile). Rejected with 409 if another course already uses the org, or if the GitHub App is not installed on it. The installation id is saved on the course.</li>
+    <li><strong>Sync:</strong> lists the installation's repositories (100 per page), keeps non-archived repos owned by the course org whose name matches the pattern, and upserts them (by GitHub repo id, else URL) onto the course. Returns <code>{matched, created, updated, skipped}</code>.</li>
+    <li><strong>Bulk ingest:</strong> returns <code>202</code> immediately and runs in the background, sequentially, recording <code>ok</code> or <code>error</code> per repository without stopping. Job state lives in <strong>server memory</strong> (lost on restart). 409 if a job is already running or nothing has been synced.</li>
+    <li><strong>GitHub App tokens:</strong> an RS256 JWT (valid ~9 minutes) is exchanged for an installation token; full-scope tokens are cached until 60 s before expiry; per-repo narrowed tokens are never cached. Missing configuration → 503; GitHub 401/403/404 pass through; other failures → 502.</li>
+  </ul>
+
+  <h3>Command-line scripts (run from <code>backend/</code>)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Command</th><th>Purpose</th></tr>
+    <tr><td><code>npm run ingest -- --repo-path &lt;path&gt; [--repo-name &lt;name&gt;]</code></td><td>Ingest a local clone's log; shares the same repository row as the web flow when the remote URL canonicalizes the same. Does not write branch tips/membership.</td></tr>
+    <tr><td><code>npm run refresh-file-changes [-- --course &lt;id&gt;] [-- --apply]</code></td><td>Re-reads git for commits already stored and replaces file-change rows that differ (applies the newer <code>-w</code>/<code>-M</code> handling). <strong>Dry run by default.</strong> Verifies the result after <code>--apply</code> and exits 1 on mismatch. Works from local mirrors only.</td></tr>
+    <tr><td><code>npx tsx src/scripts/backfill-commit-tags.ts</code></td><td>Reconciles stored commit-tag links for every repository, in batches of 500. Re-runnable. Needed after deploying the paginated-commit-log version.</td></tr>
+  </table></div>
+</section>
+
+<!-- ============================ 5. BRANCHING ============================ -->
+<section id="branching">
+  <h2>5. Branching</h2>
+  <p>Teams work on many branches, but courses are graded by iteration. The branch picker therefore puts the repository's default branch first, the <em>iteration</em> branches next, and shows every other branch dimmed below them.</p>
+
+  <h3>Where branches come from</h3>
+  <p>Branches are the <code>refs/heads/*</code> of the bare mirror, stored in <code>RepositoryBranch</code> after each ingest (and read live from the mirror if a repository has never been indexed). <code>CommitBranch</code> records which commits are reachable from each branch tip.</p>
+
+  <h3>The iteration rule</h3>
+  <div class="formula">/^iteration[\s_-]*(\d+)$/i</div>
+  <p>The name must be <code>iteration</code>, an optional run of space/underscore/hyphen, then digits — <strong>and nothing after the number</strong>. Case does not matter.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Matches ✓</th><th>Does not match ✗</th></tr>
+    <tr><td><code>iteration1</code>, <code>Iteration2</code>, <code>ITERATION3</code>, <code>iteration10</code>, <code>iteration_1</code>, <code>iteration-2</code>, <code>iteration 3</code></td>
+        <td><code>iteration1E</code>, <code>iteration2A</code>, <code>iteration1hadjar</code>, <code>iteration1-grace</code>, <code>iteration3-actual</code>, <code>Iteration2BB</code>, <code>iteration</code>, <code>iteration-final</code>, <code>BBIteration2</code>, <code>Nate_iteration2</code>, <code>it1-es-dev</code>, <code>feat/iteration1</code>, <code>main</code></td></tr>
+  </table></div>
+
+  <h3>Catalog, order and default</h3>
+  <p><code>GET /repositories/:teamId/branches</code> returns <code>{indexed, branches, preferred, defaultBranch}</code>.</p>
+  <ol>
+    <li><strong>Default branch</strong> = the repository's own default (the mirror's HEAD, usually <code>main</code>) if it is in the list; otherwise the highest-numbered iteration branch; otherwise the first branch alphabetically.</li>
+    <li><strong>Order</strong> = the default branch first, then the iteration branches, then everything else — each group in natural numeric order (<code>iteration2</code> before <code>iteration10</code>).</li>
+    <li><code>preferred</code> = the iteration branches.</li>
+  </ol>
+
+  <h3>How the picker looks</h3>
+  <ul>
+    <li>The default branch is labelled "&lt;name&gt; (default)" and shown at full strength.</li>
+    <li>Iteration branches are shown at full strength.</li>
+    <li>All other branches are <strong>dimmed</strong> (muted text, restored on hover/focus) and separated by a thin divider. The branch currently being viewed is never dimmed.</li>
+    <li>If a repository has no iteration branches at all, nothing is dimmed.</li>
+    <li>A custom listbox: arrow keys, Home/End, type-ahead (500 ms), Esc to close. Disabled while there are no branches or while a label save is in flight.</li>
+  </ul>
+
+  <h3>What the selected branch affects</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Affected by the picker</th><th>NOT affected</th></tr>
+    <tr><td>The <strong>commit log</strong> (Overview) — only commits reachable from that branch.<br>The <strong>project-structure tree</strong> and the label <code>present</code>/"missing" flags.<br>Validation of a label being set (the path must exist on the selected branch).</td>
+        <td>Repository summary ("All branches"), Alerts, the Members tab (cards and per-member commit lists), contribution scores, label coverage. Labels themselves are per repository, not per branch.</td></tr>
+  </table></div>
+
+  <h3>URL behavior</h3>
+  <ul>
+    <li><code>?branch=&lt;name&gt;</code> selects a branch; it is removed from the URL when the default is chosen. Other params (<code>tab</code>, <code>member</code>) are preserved. Picking a branch adds a history entry.</li>
+    <li>A <code>?branch=</code> value not in the catalog silently falls back to the default (the URL is not rewritten).</li>
+    <li>API-side, an unknown branch gives <code>404 "Branch not found…"</code> and an empty one gives <code>400 "Select a branch by name."</code>.</li>
+  </ul>
+
+  <h3 id="commit-log">Commit log details</h3>
+  <ul>
+    <li><code>GET /commits?teamId&amp;page&amp;branch&amp;studentId</code>; page size <strong>10</strong>, ordered by date descending then hash. Response <code>{rows, total, mergeTotal}</code>; each row carries <code>tags</code>.</li>
+    <li>With a branch: only commits in that branch's <code>CommitBranch</code> membership. Without: every commit by the team's students.</li>
+    <li>If a repository isn't indexed for that branch, the log is read straight from the mirror (metadata first, file stats only for the 10 shown).</li>
+    <li><strong>GitHub links:</strong> the subject and short hash link to <code>https://github.com/&lt;owner&gt;/&lt;repo&gt;/commit/&lt;hash&gt;</code>, opened in a new tab. Only <code>github.com</code> https repositories with a valid hash get links; otherwise plain text. Commits from branches deleted or force-pushed on GitHub will return a 404 there.</li>
+    <li>Merge commits are listed and counted in <code>total</code>/<code>mergeTotal</code> but not in per-member "Commits".</li>
+  </ul>
+</section>
+
+<!-- ============================ 6. ALIGNMENT ============================ -->
+<section id="alignment">
+  <h2>6. File alignment (project-structure tagging)</h2>
+  <p>"File alignment" is how an instructor tells GitView <em>what each part of a team's code is for</em>. Contribution scores only count work in tagged files, so tagging is what makes scoring possible.</p>
+
+  <h3>The seven categories</h3>
+  <p>
+    <span class="cat db">Database</span>
+    <span class="cat rt">Routes/Endpoints</span>
+    <span class="cat tc">Templates/Components</span>
+    <span class="cat fm">Forms</span>
+    <span class="cat st">Styling</span>
+    <span class="cat ts">Testing</span>
+    <span class="cat ap">App-setup</span>
+  </p>
+  <p class="small">Shown in the UI as written, except <code>App-setup</code> displays as "App Setup" in badges. The list is fixed in code (<code>FILE_CATEGORIES</code>); this order is also the sort order of tags on a commit. A legacy stored value <code>Templates/components</code> reads as <code>Templates/Components</code>.</p>
+
+  <h3>File labels vs directory labels</h3>
+  <ul>
+    <li>A <strong>file label</strong> applies to exactly one path. A <strong>directory label</strong> applies to every file below it, at any depth.</li>
+    <li><strong>Precedence:</strong> exact file label &gt; nearest labeled parent directory &gt; unlabeled. There is no label on the repository root, so root-level files can only be labeled one by one.</li>
+    <li>Labels belong to the <em>repository</em> (not a branch). A label can therefore point at a path that doesn't exist on the branch you're viewing; it is kept and flagged "Missing from branch".</li>
+    <li>Paths are matched <strong>exactly</strong> against the path recorded in history. Because renames are stored under the new path, a label on an old name does not cover the file's pre-rename history.</li>
+    <li>Validation: ≤4096 chars, no <code>\0</code>, no leading/trailing <code>/</code>, no empty/<code>.</code>/<code>..</code> segments. Setting a label also requires the path to exist on the selected branch's tree (files only for file labels; submodules can't be labeled; tree capped at 10,000 entries).</li>
+  </ul>
+
+  <h3>The Project structure panel</h3>
+  <ul>
+    <li><strong>Tree:</strong> directories (folder icon + chevron, expandable) before files, each with its direct or <em>inherited</em> category badge. Submodules show as read-only "◇ name submodule".</li>
+    <li><strong>Tag a file:</strong> click its name to open a category palette inline. <strong>Tag a directory:</strong> click its <em>Tag directory</em> button. Only one palette is open at a time.</li>
+    <li><strong>Palette:</strong> a row of toggle buttons: "Unlabeled" (or "Use inherited" when a parent directory supplies a category) removes the direct label; then one button per category, each colored like its badge. The pressed button fills in.</li>
+    <li><strong>Saving:</strong> optimistic. The label appears at once; the palette and entry are disabled with "Saving…"; on failure it rolls back and shows the error next to the palette. While any save is in flight the branch picker is disabled.</li>
+    <li>Icons on folders and files are tinted with their category color.</li>
+  </ul>
+
+  <h3>What happens in the database on a label change</h3>
+  <ol>
+    <li>One transaction; the repository row is locked (<code>FOR NO KEY UPDATE</code>) — the same lock used by ingest and by the stats endpoint, so these never interleave.</li>
+    <li>The label row is upserted (<code>PUT</code>) or deleted (<code>DELETE</code>).</li>
+    <li>Every commit touching that path (directory: path prefix; file: exact) is found in batches of 500 and its <em>whole</em> tag set recomputed (a directory change can expose a different inherited label).</li>
+    <li>The front end then bumps a version counter, so stats, members, coverage and open commit lists refetch.</li>
+  </ol>
+
+  <h3>Commit tags ("Categories from files")</h3>
+  <ul>
+    <li>A commit's tags = the distinct categories of the files it changed (sorted in category order). Unlabeled files add nothing; a commit with no labeled files shows "None".</li>
+    <li>Tags are stored in <code>Tag</code>/<code>CommitTag</code> and recomputed on label changes, ingest, file-change refresh, roster merges/transfers and the backfill script. <strong>However</strong> <code>GET /commits</code> recomputes tags from labels at read time rather than reading <code>CommitTag</code>.</li>
+    <li>Tags do <em>not</em> exclude lockfiles/vendored paths or merge commits, whereas scoring and coverage do.</li>
+  </ul>
+
+  <h3 id="coverage">Label coverage</h3>
+  <p>Shown at the top of the project-structure panel (fetched only while it is open).</p>
+  <div class="formula">coverage = labeled lines ÷ total lines     (over non-merge commits, minus excluded paths; 100% if there is no work)</div>
+  <ul>
+    <li>"Lines" use the same <em>effective lines</em> as scoring (see <a href="#scoring">section 7</a>).</li>
+    <li><strong>Threshold:</strong> below <strong>50%</strong> every member's score is gray ("not scored"). The bar shows a tick at 50% and turns amber when low.</li>
+    <li><strong>Headline:</strong> "<em>N%</em> of this team's work is labeled" (rounded <em>down</em> to one decimal so a team just under 50% never reads as 50%). Note: "Contribution scores require 50% coverage." or "Coverage meets the 50% required for scoring."</li>
+    <li><strong>Largest unlabeled folders:</strong> up to 5 immediate folders ranked by unlabeled lines, each with "% of work" (share of the team's <em>total</em> lines, not of unlabeled lines). Repository-root files appear as "(repository root files)". Open by default when coverage is low.</li>
+  </ul>
+</section>
+
+<!-- ============================ 7. SCORING ============================ -->
+<section id="scoring">
+  <h2>7. Contribution scoring — the Fair-Share Index</h2>
+  <p>The FSI answers: <em>"compared with an equal split of the team's labeled work, how much did this person do?"</em> It is computed on every request from commits, file changes, labels and the course's weights — it is never stored.</p>
+
+  <h3>7.1 What counts as work</h3>
+  <ul>
+    <li><strong>Commits:</strong> non-merge commits only, authored by a current member of the team. Bot commits never exist in the data.</li>
+    <li><strong>Files:</strong> every changed file <em>except</em> excluded paths: lockfiles (<code>package-lock.json</code>, <code>yarn.lock</code>, <code>pnpm-lock.yaml</code>, <code>npm-shrinkwrap.json</code>, <code>Gemfile.lock</code>, <code>poetry.lock</code>, <code>Cargo.lock</code>, <code>composer.lock</code>), anything under <code>node_modules/</code>, <code>dist/</code>, <code>build/</code>, <code>vendor/</code>, <code>coverage/</code>, <code>.next/</code>, <code>venv/</code>, <code>.venv/</code>, <code>site-packages/</code>, <code>__pycache__/</code>, plus <code>*.pyc</code>/<code>*.pyo</code>, <code>*.min.js</code>/<code>*.min.css</code> and <code>*.map</code>.</li>
+    <li><strong>Labeled only:</strong> a file that resolves to no category is never effort. (It only counts against <em>coverage</em>.)</li>
+    <li>Whitespace-only edits are dropped at ingest (<code>git log -w</code>).</li>
+    <li>All of a commit's effort goes to the commit's single author.</li>
+  </ul>
+
+  <h3>7.2 Effective lines</h3>
+  <p>Each file change in each commit becomes "effective lines", which dampens huge dumps of generated or pasted code:</p>
+  <div class="formula">raw = additions + 0.5 × deletions
+effective = raw            if raw ≤ 200
+          = 200 + 0.25 × (raw − 200)   otherwise          (e.g. 3000 additions → 900)</div>
+
+  <h3>7.3 The algorithm</h3>
+  <ol>
+    <li><strong>Weights:</strong> use the course's custom weights, else the defaults (below). A repository with no course uses the defaults.</li>
+    <li><strong>Sum effort</strong> per member per category, and per team per category.</li>
+    <li><strong>Active categories:</strong> those with team effort &gt; 0 <em>and</em> weight &gt; 0. Other categories are "excluded" and shown as such ("No team activity" / "Weight set to 0").</li>
+    <li><strong>Rescale weights:</strong> each active category's effective weight = its weight ÷ (sum of active weights) × 100, so the active weights always total 100%.</li>
+    <li><strong>Team gray checks</strong> (first that applies; everyone is gray with that reason):
+      <ul>
+        <li><code>no-labeled-work</code> — no active category.</li>
+        <li><code>low-coverage</code> — coverage ratio &lt; 0.5.</li>
+        <li><code>low-data</code> — total labeled team lines &lt; 100.</li>
+      </ul></li>
+    <li><strong>Per member, per active category:</strong>
+      <div class="formula">share = member effort ÷ team effort
+category index = min( teamSize × share , 1.25 )</div></li>
+    <li><strong>Total:</strong>
+      <div class="formula">FSI = round2( Σ over active categories of  (effective weight ÷ 100) × category index )</div></li>
+    <li><strong>Color</strong> (on the rounded value; thresholds inclusive): <span class="pill green">green ≥ 0.85</span> <span class="pill yellow">yellow ≥ 0.60</span> <span class="pill red">red &lt; 0.60</span>; <span class="pill gray">gray</span> when the team is gray.</li>
+  </ol>
+  <p><code>teamSize</code> is the number of students on the repository. A perfectly equal team scores 1.00 for everyone. The 1.25 cap per category keeps one outsized category from carrying the whole score, so the maximum possible FSI is 1.25. A member with no effort on a scored team gets 0.00 (<em>red</em>, not gray).</p>
+
+  <h3>7.4 Worked examples</h3>
+  <div class="callout note"><b>Example A — equal split</b>3 members each add 100 lines to Database files. Every share is 1/3, so category index = min(3 × ⅓, 1.25) = 1.00; the only active category carries 100% of the weight → everyone's FSI = <strong>1.00</strong> (green).</div>
+  <div class="callout note"><b>Example B — specialists</b>2 members. Member 1 adds 100 lines under a Database directory; Member 2 adds 100 lines of tests. Coverage is 100% and the team has 200 labeled lines, so both categories are active: Database 25 + Testing 10 = 35 → effective weights 71.43% / 28.57%.<br>Member 1: Database share 1.0 → index min(2 × 1, 1.25) = 1.25; Testing 0. FSI = 0.7143 × 1.25 = 0.893 → <strong>0.89</strong> (green).<br>Member 2: FSI = 0.2857 × 1.25 = 0.357 → <strong>0.36</strong> (red).<br>Specialists are therefore judged against the <em>weighted</em> mix of what the team actually did, which is why the <code>insufficient-core-work</code> alert has a specialist exception (section 8).</div>
+
+  <h3 id="weights">7.5 Course weights</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Category</th><th>Default weight</th></tr>
+    <tr><td><span class="cat db">Database</span></td><td>25</td></tr>
+    <tr><td><span class="cat rt">Routes/Endpoints</span></td><td>25</td></tr>
+    <tr><td><span class="cat tc">Templates/Components</span></td><td>15</td></tr>
+    <tr><td><span class="cat fm">Forms</span></td><td>10</td></tr>
+    <tr><td><span class="cat ap">App-setup</span></td><td>10</td></tr>
+    <tr><td><span class="cat ts">Testing</span></td><td>10</td></tr>
+    <tr><td><span class="cat st">Styling</span></td><td>5</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Edit:</strong> Course dashboard → <em>Contribution weights</em> (badge "Default" or "Custom"). One whole-number input per category; the panel shows "Total N%" with "Add X% to reach 100%." / "Remove X% to reach 100%." <em>Save weights</em> is enabled only when every value is valid, the total is exactly 100, and something changed.</li>
+    <li><strong>Server validation:</strong> an object with exactly the seven known categories, each an integer 0–100, summing to exactly 100.</li>
+    <li><strong>Reset to defaults</strong> asks for confirmation, then deletes the course's rows (so "Default" returns). A saved set equal to the defaults still counts as "Custom".</li>
+    <li><strong>Effect:</strong> immediate on the next request, because weights are read each time. Editing the in-code defaults changes every course that hasn't customized.</li>
+    <li><strong>Roster roll-up:</strong> the roster scores each student inside their own team using the course's weights; there is no cross-team normalization and no course-wide score.</li>
+  </ul>
+
+  <h3>7.6 How scores are displayed</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Level</th><th>Badge</th><th>Meaning</th></tr>
+    <tr><td><span class="pill green">green</span></td><td>✓ + index</td><td>"on track" (≥ 0.85)</td></tr>
+    <tr><td><span class="pill yellow">yellow</span></td><td>! + index</td><td>"below fair share" (≥ 0.60)</td></tr>
+    <tr><td><span class="pill red">red</span></td><td>✕ + index</td><td>"well below fair share" (&lt; 0.60)</td></tr>
+    <tr><td><span class="pill gray">gray</span></td><td>— (not scored)</td><td>Team has no labeled work, coverage under 50%, or under 100 labeled lines; each shows its own explanation ("Label more files in the project structure…").</td></tr>
+  </table></div>
+  <p>The badge never relies on color alone (glyph + text description). It appears on Members cards (with the "Fair-Share Index" stat as a percent of equal share, e.g. 100% = 1.00) and on the roster. An expanded member card shows the per-category table: Weight (rescaled), Share, Index, with the note "1.00 is an equal share. Category scores are capped at 1.25."</p>
+
+  <h3>7.7 Other member statistics</h3>
+  <ul>
+    <li><strong>Commits</strong> — non-merge commits. <strong>Lines added/removed</strong> — raw sums over non-merge commits (unweighted).</li>
+    <li><strong>PRs merged</strong> — distinct PR numbers across <em>all</em> of the member's commits (merges included), from <code>Merge pull request #N</code> or a trailing <code>(#N)</code>.</li>
+    <li><strong>Last commit</strong> — latest commit date (merges included). Display name falls back to username, then email.</li>
+  </ul>
+</section>
+
+<!-- ============================ 8. ALERTS ============================ -->
+<section id="alerts">
+  <h2>8. Alerting</h2>
+  <p>Alerts are computed fresh every time the team's stats are requested and shown on the Overview tab. A small amount of state is stored only so that <em>resolved</em> alerts can be archived and recurring problems can re-fire.</p>
+
+  <h3>Alert types</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Type</th><th>Fires when</th><th>Severity</th><th>Text</th></tr>
+    <tr><td><code>inactivity</code></td><td>A member who has at least one commit has gone ≥ <em>inactivityDays</em> (default 7) days since their latest commit (all commits, merges included; whole days, floored).</td><td><span class="pill red">High</span> if ≥ 2× the threshold, else <span class="pill yellow">Medium</span></td><td>"No commits in N days"</td></tr>
+    <tr><td><code>deadline</code></td><td>A student made ≥ 1 commit (merges included) on the <em>most recent occurrence of the configured deadline weekday</em> — the window is that calendar day, midnight to midnight in the configured time zone.</td><td><span class="pill gray">Low</span></td><td>"N commit(s) made on a &lt;Weekday&gt; deadline" (+ ", including M merge(s)")</td></tr>
+    <tr><td><code>below-team-average</code></td><td>The member's FSI is scored (not gray) and is yellow or red.</td><td><span class="pill red">High</span> if red, <span class="pill yellow">Medium</span> if yellow</td><td>"Below team average (Fair Share Index: X.XX)"</td></tr>
+    <tr><td><code>insufficient-core-work</code></td><td>Member is scored; considering "core" categories (configured weight ≥ 14 — Database, Routes/Endpoints, Templates/Components by default) with ≥ 100 team lines combined: the member has no <em>specialty</em> and their weighted core index is &lt; 0.60.</td><td><span class="pill red">High</span></td><td>"Insufficient work in higher-weight contribution categories"</td></tr>
+  </table></div>
+  <p><strong>Specialty</strong> = some core category where the team has ≥ 100 lines <em>and</em> the member's index in it is ≥ 0.85. <strong>Weighted core index</strong> = teamSize × Σ(member effort × weight) ÷ Σ(team effort × weight) over core categories.</p>
+  <ul>
+    <li>Commits dated in the future are ignored. Gray (unscored) members get no contribution-based alerts at all.</li>
+    <li>A member with no commits never gets an inactivity alert; a member with zero effort on a scored team does get contribution alerts (their FSI is 0.00, red).</li>
+    <li>Each alert is attached to an "evidence commit" (the member's latest, or the team's latest if they have none).</li>
+  </ul>
+
+  <h3>Settings (per course, apply to every team in it)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Setting</th><th>Default</th><th>Valid values</th></tr>
+    <tr><td>Days without a commit</td><td>7</td><td>Whole number 1 – 2,147,483,647 (the UI slider goes 1–30, or higher if already set)</td></tr>
+    <tr><td>Batch-commit deadline weekday</td><td>Monday (1)</td><td>1 = Monday … 7 = Sunday; <strong>repeats weekly</strong></td></tr>
+    <tr><td>Deadline time zone</td><td>UTC (null)</td><td>A valid IANA zone. Not editable in the UI: saving sends the browser's zone (or the previously saved one).</td></tr>
+  </table></div>
+  <p>A repository with no course uses the defaults. Old one-off deadline <em>dates</em> are converted to their weekday and cleared on the next save.</p>
+
+  <h3>Stored vs computed, and "new occurrences"</h3>
+  <ol>
+    <li>The <code>GET /repositories/:id/stats</code> request locks the repository, builds the current alerts, then reconciles them with the stored <code>Alert</code> rows (key: student + type). <strong>Note: a GET that writes.</strong></li>
+    <li>An active stored alert that still applies is kept (its evidence commit updated if it changed).</li>
+    <li>An active stored alert that no longer applies is <strong>archived</strong>.</li>
+    <li>Recurrence: an <em>inactivity</em> alert counts as a <em>new</em> occurrence (old one archived, new one created) once the student has been quiet for another full threshold after the old evidence and has no commit in between. A <em>deadline</em> alert is new when the evidence and the latest qualifying commit fall on different calendar dates in the deadline zone.</li>
+    <li>New alerts are inserted as <code>active</code>; archived rows are never reactivated.</li>
+  </ol>
+
+  <h3>The Alerts card</h3>
+  <ul>
+    <li>Header "Alerts", with an <em>Alert settings</em> (gear) button when the team belongs to a course.</li>
+    <li>Toggle <em>Active (n)</em> / <em>Archived (n)</em>. Alerts are grouped per student in collapsible sections (the first starts open) with a priority badge (High/Medium/Low — the highest on that student); when a student has several alerts each shows its own chip.</li>
+    <li>Archived entries show the alert text and "Evidence commit · &lt;date&gt;".</li>
+    <li>Empty: "No active alerts" / "No archived alerts"; error: "Alerts are unavailable."</li>
+    <li><strong>Settings dialog:</strong> a slider "Days without a commit", a select "Batch commit deadline weekday" with the hint "Repeats weekly in &lt;timeZone&gt;.", and Cancel / Save settings. After saving, the card shows "Alert settings saved."; the alert list itself updates on the next stats fetch.</li>
+    <li>There is <strong>no dismiss/acknowledge</strong> action and no course-level alerts view.</li>
+  </ul>
+</section>
+
+<!-- ============================ 9. ROSTER ============================ -->
+<section id="roster">
+  <h2>9. Roster</h2>
+  <p>The roster (<code>/course/:id/roster</code>) lists every student on the course's repositories. Because students are created automatically from commit authors, the roster is where an instructor fixes identities: correct names/emails, merge duplicates, remove strays, or bulk-load from a CSV.</p>
+
+  <h3>The page</h3>
+  <ul>
+    <li>Title "&lt;course&gt; roster"; subtitle "&lt;term&gt; · N student(s)". Buttons: <em>Export CSV</em> and <em>Import CSV</em> (disabled while loading/erroring).</li>
+    <li>Students are grouped into one section per team (repository). A team with no students does not appear. Sections sort by team id as text, so "10" sorts before "2".</li>
+    <li>Table columns: <strong>Name</strong> ("Unknown" if empty), <strong>Contribution</strong> (the FSI badge, linking to that student's expanded Members card; "—" if none), <strong>GitHub Username</strong>, <strong>Role</strong> (always "Student").</li>
+    <li>Each section has an <em>Edit</em> button. States: "Loading roster…", error + Retry, empty "No students yet. Import a CSV to add students."</li>
+  </ul>
+
+  <h3>Editing a team's students</h3>
+  <ul>
+    <li>A modal listing every student with <strong>Name</strong>, <strong>GitHub username</strong>, <strong>Email</strong>, a <strong>Merge into</strong> select ("Don't merge" + the team's other students), and a <strong>Remove</strong>/Undo toggle.</li>
+    <li>Rules: a student chosen as a merge target cannot itself be merged or removed; a merged/removed row's inputs are disabled; choosing Remove cancels a pending merge.</li>
+    <li>Notes shown: "Merging moves commits to the kept profile and deletes the duplicate." and "Removal deletes commits, alerts, and feedback. Sync can re-add students whose commits are still in GitHub."</li>
+    <li><strong>Save</strong> applies, in order: edits, merges, removals. If any merge/removal is pending it asks to confirm ("Apply these roster changes?…"). On success: "Updated X · Merged Y · Removed Z". If something fails midway it stops, reloads the roster, says "Save stopped at &lt;student&gt;…Review the roster before saving again.", and keeps the remaining edits for review.</li>
+  </ul>
+
+  <h3>What each operation does (server)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Operation</th><th>Effect &amp; rules</th></tr>
+    <tr><td><strong>Edit</strong><br><code>PATCH …/roster/:userId</code></td><td>Updates name, username and/or email on the user. Unset = unchanged; empty = cleared; trimmed. Limits: name 200, username 100, email 320. Email cannot be cleared and must not belong to any other user (409). Username must be a valid GitHub name (≤39 chars). Team can't be changed here.</td></tr>
+    <tr><td><strong>Remove</strong><br><code>DELETE …/roster/:userId</code></td><td>Deletes the student and user; cascade removes their commits, alerts, aliases and authored feedback. A later ingest can re-create them from commit authors.</td></tr>
+    <tr><td><strong>Merge</strong><br><code>POST …/roster/merge</code></td><td>Keeps one student, folds in another: fills the kept profile's blank name/username, re-points all of the removed student's aliases, adds aliases for the removed student's email and GitHub username, moves all commits/alerts/feedback to the kept student, then deletes the removed student and user. Their email is <em>not</em> retained as a field. Commit tags are refreshed.</td></tr>
+  </table></div>
+
+  <h3>Aliases</h3>
+  <p>An alias maps a git identity to a student on one team: <code>email:&lt;lower-case address&gt;</code> or <code>github:&lt;lower-case username&gt;</code>. During ingest, aliases are consulted <em>before</em> any heuristic, so merging "J. Smith" into "Jane Smith" also teaches GitView that future commits by that email belong to Jane. There is no screen for aliases; they come from merges or the CSV <code>aliases</code> column.</p>
+
+  <h3>CSV export</h3>
+  <ul>
+    <li><code>GET /courses/:id/roster/export</code> → UTF-8 with BOM, CRLF line endings. Columns, in order: <code>userID,teamID,team,name,username,email,aliases</code>. <code>aliases</code> is the sorted identities joined by <code>;</code>. One row per student, sorted by team name then name. The browser saves it as <code>&lt;course&gt;-roster.csv</code>.</li>
+  </ul>
+
+  <h3>CSV import</h3>
+  <p>Body <code>{csv}</code>. All rows are validated first and <em>nothing is written unless every row is valid</em>; then all writes happen in one transaction.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Column</th><th>Rule</th></tr>
+    <tr><td>Header</td><td>Case-insensitive; unknown columns ignored. <strong>Required:</strong> <code>email</code> and (<code>teamID</code> or <code>team</code>).</td></tr>
+    <tr><td><code>userID</code></td><td>Blank = new student. Otherwise must be a student of this course; no duplicates in the file.</td></tr>
+    <tr><td><code>teamID</code> / <code>team</code></td><td><code>teamID</code> wins; <code>team</code> matches the repository name case-insensitively and must be unambiguous. A new student needs one of them; an existing student with both blank keeps their team.</td></tr>
+    <tr><td><code>email</code></td><td>Required; must look like an email; unique within the file and not used by another user.</td></tr>
+    <tr><td><code>username</code></td><td>Must be a valid GitHub username if present.</td></tr>
+    <tr><td><code>aliases</code></td><td>Split on <code>;</code> or newlines, lower-cased; each must be <code>email:…</code> or <code>github:…</code> and not owned by another student on that team. If the column is absent, existing aliases are kept.</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Result:</strong> new rows create user + student + aliases (<em>added</em>); existing rows update name/username/email, move team if changed (refreshing commit tags) and rewrite aliases if changed (<em>updated</em> / <em>unchanged</em>). Students absent from the file are untouched. Message: "Imported: X updated, Y added, Z unchanged."</li>
+    <li><strong>Errors</strong> are reported verbatim, e.g. <code>Row 3: team "X" was not found in this course.</code> Row numbers count non-empty data rows starting after the header, not physical lines.</li>
+    <li>There is <strong>no bot handling</strong> in the CSV path.</li>
+  </ul>
+</section>
+
+<!-- ============================ 10. DATA MODEL ============================ -->
+<section id="model">
+  <h2>10. Data model</h2>
+  <p>Defined in <code>backend/src/prisma/contract.prisma</code> (Prisma Next).</p>
+  <div class="table-wrap"><table>
+    <tr><th>Model</th><th>Key fields</th><th>Purpose</th></tr>
+    <tr><td>User</td><td><code>userID</code>, <code>email</code> (unique), <code>username?</code>, <code>name?</code></td><td>A person.</td></tr>
+    <tr><td>Instructor</td><td><code>userID</code></td><td>Owns courses (currently one placeholder instructor).</td></tr>
+    <tr><td>Student</td><td><code>userID</code>, <code>teamID</code></td><td>A person on exactly one team.</td></tr>
+    <tr><td>StudentAlias</td><td><code>[teamID, identity]</code> → <code>userID</code></td><td>Git identity (<code>email:</code>/<code>github:</code>) → student.</td></tr>
+    <tr><td>Course</td><td><code>courseID</code>, name, term, <code>githubOrg?</code> (unique), <code>installationId?</code>, <code>repoPattern?</code>, <code>weightsUpdatedAt?</code>, <code>inactivityDays</code> (7), <code>deadlineWeekday?</code>, <code>deadlineTimeZone?</code>, legacy <code>deadlineDate?</code></td><td>A class plus its alert settings.</td></tr>
+    <tr><td>CourseCategoryWeight</td><td><code>[courseID, category]</code>, <code>percent</code></td><td>Custom weights (no rows = defaults).</td></tr>
+    <tr><td>Repository</td><td><code>teamID</code>, <code>url</code>, <code>name</code>, <code>githubRepoId?</code> (unique), <code>courseID?</code></td><td>A team's repository.</td></tr>
+    <tr><td>Commit</td><td><code>commitHash</code> (PK, global), <code>isMerge</code>, <code>dateTime</code>, subject, body, refs, committer, author, <code>studentID</code></td><td>One non-bot commit.</td></tr>
+    <tr><td>FileChange</td><td><code>fileID</code>, <code>filePath</code>, <code>additions</code>, <code>deletions</code>, <code>commitHash</code></td><td>Per-commit numstat rows.</td></tr>
+    <tr><td>RepositoryBranch</td><td><code>[teamID, name]</code>, <code>tipHash</code>, <code>ingestedAt</code></td><td>Indexed branch tips; also the "already ingested" snapshot.</td></tr>
+    <tr><td>CommitBranch</td><td><code>[teamID, branchName, commitHash]</code></td><td>Branch membership (all ancestors of a tip).</td></tr>
+    <tr><td>RepositoryFileLabel / RepositoryDirectoryLabel</td><td><code>[teamID, path]</code>, <code>category</code></td><td>Instructor labels.</td></tr>
+    <tr><td>Tag / CommitTag</td><td><code>tagID</code>, <code>categoryName</code>; <code>[commitHash, tagID]</code></td><td>Stored category tags per commit.</td></tr>
+    <tr><td>Alert</td><td><code>alertID</code>, <code>alertType</code>, <code>alertStatus</code> (active/archived), <code>commitHash</code>, <code>studentID</code></td><td>Alert history (severity/text are recomputed, not stored).</td></tr>
+    <tr><td>Feedback</td><td><code>comment</code>, <code>authorID</code>, <code>commitHash</code></td><td>Model exists; no endpoint or UI uses it.</td></tr>
+  </table></div>
+  <p class="small">Cascades: deleting a Student removes their commits, alerts and aliases; deleting a Commit removes its file changes, tags, branch rows and alerts; deleting a Repository removes its labels and branches.</p>
+</section>
+
+<!-- ============================ 11. API ============================ -->
+<section id="api">
+  <h2>11. API reference</h2>
+  <p>Base URL <code>http://localhost:3001</code> (through the Vite proxy in development). <strong>No endpoint is authenticated.</strong> Errors are <code>{ "error": "…" }</code>; typed errors carry their own status, anything unexpected is <code>500</code>. Team ids and course ids must be positive integers (<code>400</code> otherwise).</p>
+
+  <h3>Courses &amp; roster</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Method &amp; path</th><th>Purpose</th><th>Notes</th></tr>
+    <tr><td><code>GET /courses</code></td><td>List courses (+ <code>repoCount</code>)</td><td>Optional <code>?instructorId=</code>. Returns every course.</td></tr>
+    <tr><td><code>POST /courses</code></td><td>Create a course</td><td><code>{courseName, courseTerm, githubOrg?, repoPattern?}</code> → 201. 400 / 409 as in §4.</td></tr>
+    <tr><td><code>GET /github-app</code></td><td>GitHub App install link</td><td><code>{installUrl|null}</code></td></tr>
+    <tr><td><code>POST /courses/:id/sync</code></td><td>Link org repos to the course</td><td><code>{matched, created, updated, skipped}</code></td></tr>
+    <tr><td><code>POST /courses/:id/ingest</code></td><td>Start bulk ingest</td><td>202 job; 409 if running/none synced; 503 without an installation.</td></tr>
+    <tr><td><code>GET /courses/:id/ingest</code></td><td>Job status</td><td>Job object or <code>{status:"idle"}</code>.</td></tr>
+    <tr><td><code>GET /courses/:id/roster</code></td><td>Students + contribution summary</td><td>404 "Course not found".</td></tr>
+    <tr><td><code>GET /courses/:id/roster/export</code></td><td>CSV download</td><td></td></tr>
+    <tr><td><code>POST /courses/:id/roster/import</code></td><td>CSV import</td><td><code>{csv}</code> → <code>{updated, added, unchanged}</code></td></tr>
+    <tr><td><code>PATCH /courses/:id/roster/:userId</code></td><td>Edit a student</td><td><code>{name?, username?, email?}</code></td></tr>
+    <tr><td><code>DELETE /courses/:id/roster/:userId</code></td><td>Remove a student</td><td></td></tr>
+    <tr><td><code>POST /courses/:id/roster/merge</code></td><td>Merge two students</td><td><code>{keepUserID, mergeUserID}</code></td></tr>
+    <tr><td><code>GET|PUT|DELETE /courses/:id/contribution-weights</code></td><td>Read / save / reset weights</td><td>PUT <code>{weights:{…7 ints summing to 100}}</code> → <code>{weights, isDefault, updatedAt, defaults, categories}</code></td></tr>
+    <tr><td><code>PUT /courses/:id/alert-settings</code></td><td>Save alert settings</td><td><code>{inactivityDays, deadlineWeekday, deadlineTimeZone|null}</code> → 204</td></tr>
+  </table></div>
+
+  <h3>Repositories, commits, labels</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Method &amp; path</th><th>Purpose</th><th>Notes</th></tr>
+    <tr><td><code>GET /repositories</code></td><td>List repos (+ commit count, last commit)</td><td><code>?courseId=</code>; newest teamID first.</td></tr>
+    <tr><td><code>POST /repositories/analyze</code></td><td>Clone/fetch + ingest by URL</td><td><code>{url, courseId}</code>; 404/400/409/422/504.</td></tr>
+    <tr><td><code>POST /repositories/:id/refresh</code></td><td>Check for new commits and ingest</td><td>Zeros when nothing changed.</td></tr>
+    <tr><td><code>GET /repositories/:id/stats</code></td><td>Team summary + alerts</td><td><strong>Writes</strong> alert rows. Includes <code>alertSettings</code>, <code>alerts</code>, <code>archivedAlerts</code>, <code>teamMembers</code>.</td></tr>
+    <tr><td><code>GET /repositories/:id/members</code></td><td>Per-member stats + contribution detail</td><td>Sorted by commits desc, then name.</td></tr>
+    <tr><td><code>GET /repositories/:id/branches</code></td><td>Branch catalog</td><td><code>{indexed, branches, preferred, defaultBranch}</code></td></tr>
+    <tr><td><code>GET /repositories/:id/tree?branch=</code></td><td>File tree + labels</td><td>409 no mirror; 413 &gt;10,000 entries; 422 unreadable.</td></tr>
+    <tr><td><code>GET /repositories/:id/label-coverage</code></td><td>Coverage detail</td><td><code>{coveredPercent, labeledLines, totalLines, minCoveragePercent, unlabeledFolders[]}</code></td></tr>
+    <tr><td><code>PUT|DELETE /repositories/:id/file-labels</code></td><td>Set / remove a file label</td><td>PUT <code>{path, category}</code> (+<code>?branch=</code>); DELETE <code>?path=</code> → 204</td></tr>
+    <tr><td><code>PUT|DELETE /repositories/:id/directory-labels</code></td><td>Set / remove a directory label</td><td>Same shape.</td></tr>
+    <tr><td><code>GET /commits</code></td><td>Commit log</td><td><code>?teamId&amp;page&amp;branch&amp;studentId</code>. Without <code>page</code> it returns everything (unbounded); without <code>teamId</code>, the whole table.</td></tr>
+    <tr><td><code>GET /commits/:hash/files</code></td><td>File changes of one commit</td><td>Not used by any current page.</td></tr>
+  </table></div>
+</section>
+
+<!-- ============================ 12. A11Y ============================ -->
+<section id="a11y">
+  <h2>12. Accessibility &amp; UX behaviors</h2>
+  <ul>
+    <li>Skip link, and focus moved to the main region on every route change.</li>
+    <li>Native <code>&lt;dialog&gt;</code> with <code>showModal()</code> for Add Course, roster editing, alert settings and the project-structure panel; each is labelled and returns focus to its trigger.</li>
+    <li>Tabs use roving tab-index with arrow/Home/End keys; panels use the <code>hidden</code> attribute.</li>
+    <li>The branch picker is a keyboard listbox with type-ahead and Esc.</li>
+    <li>Loading, success and error messages use <code>role="status"</code> / <code>role="alert"</code>; skeleton loaders are <code>aria-hidden</code>; lists set <code>aria-busy</code> while loading.</li>
+    <li>The commit table is a focusable scroll region; on narrow screens it is replaced by an ordered list. The duplicate subject link is removed from the tab order and hidden from screen readers (the hash link carries the label "View commit … on GitHub (opens in a new tab)").</li>
+    <li>Contribution badges and the coverage/weights bars never depend on color alone (glyphs, text, <code>role="meter"</code>).</li>
+    <li>Animations respect <code>prefers-reduced-motion</code>; touch targets are 44 px on small screens.</li>
+  </ul>
+</section>
+
+<!-- ============================ 13. LIMITS ============================ -->
+<section id="limits">
+  <h2>13. Known limitations &amp; gotchas</h2>
+  <p>Observed in the code; none were changed while writing this document. Roughly ordered by importance.</p>
+
+  <h3>Security &amp; data exposure</h3>
+  <ol>
+    <li><strong>No API authentication or authorization.</strong> Anyone who can reach port 3001 can read, edit or delete anything. All courses belong to a placeholder instructor; <code>GET /courses</code> returns every course including internal columns (<code>installationId</code>, <code>repoPattern</code>, <code>instructorID</code>).</li>
+    <li><strong>SSRF check is check-then-use:</strong> the host is resolved and validated, but git resolves DNS again when cloning (a DNS-rebinding window).</li>
+    <li><strong>Roster import</strong> travels as a JSON body, so Express's default body limit (about 100 KB) probably rejects large rosters with a generic 413 <span class="tag">based on defaults, untested</span>.</li>
+  </ol>
+
+  <h3>Correctness surprises</h3>
+  <ol start="4">
+    <li><strong>Commit ownership is global.</strong> A commit hash seen first in one repository is never stored for another (e.g. a fork), so the second team is missing it.</li>
+    <li><strong>Re-ingest never updates old commits.</strong> Authors, files and tags of stored commits are fixed at first ingest; the <code>refresh-file-changes</code> script exists for file stats. A roster merge/alias affects only future ingests plus the explicit merge move.</li>
+    <li><strong>Renames break label history.</strong> Labels match exact recorded paths; with <code>-M</code> the new path is stored, so earlier history under the old name stays unlabeled unless the old path was labeled too.</li>
+    <li><strong>Tags vs scoring disagree on exclusions:</strong> commit tags ignore the excluded-path list and merge status, so a lockfile-only commit can show a category tag while contributing nothing to scores or coverage.</li>
+    <li><strong>CSV import blanks missing columns:</strong> if the file has no <code>name</code> or <code>username</code> column, those fields are read as blank and overwrite existing values (only <code>aliases</code> is preserved when its column is absent).</li>
+    <li><strong>Deleting a student isn't permanent:</strong> the next ingest re-creates them from commit authors.</li>
+    <li><strong>A student already on another team</strong> is reused rather than given a row on the new team, so a commit can be attributed to a student of a different repository.</li>
+    <li><strong>Team dashboard counts differ:</strong> Overview "Commits" and the course list include merge commits; per-member "Commits" exclude them. Summary, alerts and the Members tab ignore the branch picker.</li>
+    <li><strong>An unknown <code>?branch=</code></strong> silently shows the default branch while the URL still names the other one.</li>
+    <li><strong><code>/team</code></strong> redirects to the highest teamID across all courses, though a code comment says "most recently analyzed".</li>
+  </ol>
+
+  <h3>Operational</h3>
+  <ol start="14">
+    <li><strong>Ingest job state is in memory</strong> — lost on restart and not shared across processes; "Ingest all" stays disabled until the first status response.</li>
+    <li><strong>The CLI ingest doesn't index branches</strong>, so a repository ingested only that way has no branch picker data until a web analyze/refresh runs.</li>
+    <li><strong>Only <code>refs/heads/*</code> are fetched</strong> — no tags, no pull-request-only commits.</li>
+    <li><strong>Scalability:</strong> ingest loads every stored commit hash, user and student each run; <code>GET /repositories</code>, the roster and members endpoints load whole tables; <code>GET /commits</code> without <code>page</code> returns all history.</li>
+    <li><strong>The stats endpoint is a GET that takes a row lock and writes alerts</strong>, so concurrent page loads serialize.</li>
+    <li><strong><code>archivedAlerts</code> grows without bound</strong> and is re-sent in full on each stats call.</li>
+    <li><strong>Sync never unlinks</strong> repositories that stop matching the pattern, and re-points a repo that belongs to another course without checking.</li>
+    <li>The repo-name pattern is not editable in the UI; the Vite proxy target ignores <code>PORT</code>.</li>
+    <li>Alert-settings changes show only after the next stats fetch; the deadline time zone can't be chosen explicitly.</li>
+  </ol>
+
+  <h3>README / code mismatches</h3>
+  <ul>
+    <li>README mentions an <strong>"Analyze Repo"</strong> button on the team page — there isn't one (refresh is automatic).</li>
+    <li>README mentions an Auth0 <strong>"Create an account"</strong> action — the UI only offers "Continue with GitHub".</li>
+    <li>README describes the commit log as paginated; <code>GET /commits</code> is paginated only when <code>page</code> is supplied.</li>
+    <li>Dead code: <code>TeamAsciiBackground</code> is unused; stats return <code>comments</code> and <code>issuesClosed</code> (always 0) that no screen shows; the <code>Feedback</code> model has no endpoints.</li>
+    <li>There is no <code>roster</code> unit test file; roster behavior here comes from code reading.</li>
+  </ul>
+</section>
+
+<!-- ============================ 14. CONSTANTS ============================ -->
+<section id="constants">
+  <h2>14. Constants cheat sheet</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Constant</th><th>Value</th><th>Where</th></tr>
+    <tr><td>Contribution cap per category</td><td>1.25</td><td><code>contribution.ts</code></td></tr>
+    <tr><td>Green / yellow thresholds</td><td>≥ 0.85 / ≥ 0.60 (inclusive)</td><td><code>contribution.ts</code></td></tr>
+    <tr><td>Minimum label coverage</td><td>50%</td><td><code>MIN_COVERAGE</code></td></tr>
+    <tr><td>Minimum team labeled lines</td><td>100</td><td><code>MIN_TEAM_LINES</code></td></tr>
+    <tr><td>Deletion weight</td><td>0.5 per deleted line</td><td><code>DELETION_WEIGHT</code></td></tr>
+    <tr><td>Full-credit lines per file change</td><td>200, then 25% beyond</td><td><code>FULL_CREDIT_LINES</code>, <code>OVERFLOW_CREDIT</code></td></tr>
+    <tr><td>Core-category weight cutoff</td><td>⌊100 ÷ 7⌋ = 14</td><td><code>alerts.ts</code></td></tr>
+    <tr><td>Default inactivity days / deadline weekday</td><td>7 / Monday</td><td><code>alertSettings.ts</code></td></tr>
+    <tr><td>Commit log page size</td><td>10</td><td><code>COMMIT_PAGE_SIZE</code></td></tr>
+    <tr><td>Clone timeout</td><td>120 s</td><td><code>analyze.ts</code></td></tr>
+    <tr><td>Tree entry limit</td><td>10,000 (git timeout 30 s)</td><td><code>repositoryTree.ts</code></td></tr>
+    <tr><td>Tag/backfill batch size</td><td>500</td><td><code>commitTagStore.ts</code></td></tr>
+    <tr><td>Ingest status poll interval</td><td>3 s</td><td><code>pollIngest.js</code></td></tr>
+    <tr><td>Largest-unlabeled-folders list</td><td>5</td><td><code>contribution.ts</code></td></tr>
+    <tr><td>Iteration branch regex</td><td><code>/^iteration[\s_-]*(\d+)$/i</code></td><td><code>branchFilter.ts</code></td></tr>
+    <tr><td>Default repository name pattern</td><td><code>^team-</code></td><td><code>courses.ts</code></td></tr>
+  </table></div>
+</section>
+
+<!-- ============================ 15. CHANGES ============================ -->
+<section id="changes">
+  <h2>15. Recent changes</h2>
+  <p>Latest work on <code>main</code> (newest first):</p>
+  <ol>
+    <li><strong>Login screen animation</strong> (<code>e40b3d4</code>) — the ASCII background was rewritten: pre-rendered glyph atlas, animated lanes that converge into the login card, scattering glyphs on its right, glow layers, a grain texture (<code>login-grain.png</code>), and a pause/resume button. The animation measures the card's position, so the card now passes a ref to the background (<code>Login.jsx</code>, <code>LoginCard.jsx</code>, <code>AsciiStreamBackground.jsx</code>).</li>
+    <li><strong>PR #9 merge</strong> (<code>67e58bc</code>) brought in the three changes below.</li>
+    <li><strong>Branch dropdown</strong> — default branch first, strict <code>iteration&lt;n&gt;</code> branches next, all others dimmed with a divider (<code>branchFilter.ts</code>, <code>TeamHeader.jsx</code>).</li>
+    <li><strong>GitHub commit links</strong> — commit subjects and hashes in the commit log link to the commit's GitHub page (<code>commitUrl.js</code>, <code>CommitTable.jsx</code>).</li>
+    <li><strong>Project structure panel restyle</strong> — header and tree match the app's newer visual language: icons, category-tinted folders/files, colored category palette.</li>
+  </ol>
+</section>
+
+<footer>
+  GitView specification · generated 2026-12-11 from the repository source (<code>main</code> @ <code>67e58bc</code>). If the code changes, re-verify against <code>backend/src/lib/</code> and <code>frontend/src/</code>; the constants table in section 14 lists the most change-prone values.
+</footer>
+</main>
+</div>
+</body>
+</html>
