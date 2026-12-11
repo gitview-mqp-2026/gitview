@@ -20,7 +20,7 @@ function App() {
                 <Route
                     path="/"
                     element={(
-                        <ProtectedRoute>
+                        <ProtectedRoute instructorOnly>
                             <InstructorDashboard />
                         </ProtectedRoute>
                     )}
@@ -29,7 +29,7 @@ function App() {
                 <Route
                     path="/course/:courseId"
                     element={(
-                        <ProtectedRoute>
+                        <ProtectedRoute instructorOnly>
                             <CourseDashboard />
                         </ProtectedRoute>
                     )}
@@ -38,7 +38,7 @@ function App() {
                 <Route
                     path="/team"
                     element={(
-                        <ProtectedRoute>
+                        <ProtectedRoute instructorOnly>
                             <TeamIndex />
                         </ProtectedRoute>
                     )}
@@ -56,7 +56,7 @@ function App() {
                 <Route
                     path="/course/:courseId/roster"
                     element={(
-                        <ProtectedRoute>
+                        <ProtectedRoute instructorOnly>
                             <Roster />
                         </ProtectedRoute>
                     )}
