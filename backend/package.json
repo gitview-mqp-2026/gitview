@@ -21,6 +21,7 @@
     "csv-stringify": "^6.9.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-oauth2-jwt-bearer": "^1.11.0",
     "temporal-polyfill": "^1.0.5"
   },
   "devDependencies": {

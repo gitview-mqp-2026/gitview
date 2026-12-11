@@ -20,11 +20,18 @@ import { alertSettingsForCourse, DEFAULT_ALERT_SETTINGS, parseAlertSettings } fr
 import { readGitLog, type ParsedCommit } from './lib/gitLog.js';
 import { isBotAuthor } from './lib/ingest.js';
 import { readMirrorBranchTips, repositoryMirrorPath } from './lib/repositoryMirror.js';
+import { assertAuthReady, authErrorHandler, loadViewer, requireLogin } from './lib/auth.js';
 import { loadStudentView, StudentViewError } from './lib/studentView.js';
 
+assertAuthReady();
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// GET /me returns the user from the Bearer token, or from x-dev-user in dev mode
+app.get('/me', requireLogin(), loadViewer(), (_req, res) => {
+  res.json(res.locals.user);
+});
 
 const COMMIT_CHUNK_SIZE = 5000;
 
@@ -829,6 +836,8 @@ app.put('/courses/:courseId/alert-settings', async (req, res) => {
     sendError(res, err);
   }
 });
+
+app.use(authErrorHandler);
 
 const PORT = process.env.PORT ?? 3001;
 app.listen(PORT, () => console.log(`API running on :${PORT}`));
